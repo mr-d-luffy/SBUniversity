@@ -100,7 +100,8 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
         return data.map((task) => {
           const previous = previousById.get(task.id);
           return task.resource_type === "playlist" &&
-            previous?.resource_url === task.resource_url &&
+            previous !== undefined &&
+            previous.resource_url === task.resource_url &&
             previous.my_playlist_video_ids
             ? { ...task, my_playlist_video_ids: previous.my_playlist_video_ids }
             : task;
