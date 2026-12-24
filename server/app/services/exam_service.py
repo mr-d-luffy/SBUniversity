@@ -2,12 +2,9 @@ import random
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
-from fastapi import HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.logging import logger
-from app.db.models.course import Course, Enrollment, EnrollmentStatus
+from app.db.models.course import EnrollmentStatus
 from app.db.models.exam import (
     AttemptAnswer,
     AttemptStatus,
@@ -18,18 +15,22 @@ from app.db.models.exam import (
     QuestionOption,
 )
 from app.db.models.result import Result
-from app.db.models.task import Task, TaskCompletion, TaskStatus, TaskType, TaskVerification
+from app.db.models.task import (
+    Task,
+    TaskCompletion,
+    TaskStatus,
+    TaskType,
+    TaskVerification,
+)
 from app.db.models.user import User, UserRole
 from app.repositories.course_repository import CourseRepository
-from app.services.course_access_service import is_course_unlocked
 from app.repositories.exam_repository import ExamRepository
 from app.repositories.result_repository import ResultRepository
 from app.repositories.task_repository import TaskRepository
-from app.repositories.user_repository import UserRepository
 from app.schemas.exam import (
+    AttemptAnswerSubmission,
     ExamCreate,
     ExamPublishRequest,
-    ExamResponse,
     ExamUpdate,
     IntegrityReviewResponse,
     QuestionCreate,
@@ -39,10 +40,15 @@ from app.schemas.exam import (
     SubmitAttemptResponse,
 )
 from app.services.certificate_service import CertificateService
+from app.services.course_access_service import is_course_unlocked
 from app.services.pdf_service import PDFService
 from app.services.ranking_service import RankingService
 from app.services.storage_service import StorageService
 from app.services.task_service import TaskService
+from fastapi import HTTPException, status
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 
 def compute_grade(percentage: float) -> str:
@@ -70,7 +76,6 @@ class ExamService:
         self.db = db
         self.exam_repo = ExamRepository(db)
         self.course_repo = CourseRepository(db)
-        self.user_repo = UserRepository(db)
         self.result_repo = ResultRepository(db)
         self.task_repo = TaskRepository(db)
         self.task_service = TaskService(db)
@@ -484,12 +489,11 @@ class ExamService:
         )
 
     async def list_integrity_reviews(self, reviewer: User) -> List[IntegrityReviewResponse]:
-        attempts = await self.exam_repo.list_pending_integrity_reviews()
+        teacher_id = reviewer.id if reviewer.role == UserRole.TEACHER else None
+        attempts = await self.exam_repo.list_pending_integrity_reviews(teacher_id)
         reviews: List[IntegrityReviewResponse] = []
         for attempt in attempts:
             course = attempt.exam.course
-            if reviewer.role == UserRole.TEACHER and not await self.course_repo.is_teacher_assigned(course.id, reviewer.id):
-                continue
             reviews.append(IntegrityReviewResponse(
                 attempt_id=attempt.id,
                 exam_id=attempt.exam_id,
@@ -516,7 +520,13 @@ class ExamService:
         attempt.reexam_approved_by_id = reviewer.id
         await self.exam_repo.update_attempt(attempt)
 
-    async def flag_integrity_violation(self, attempt_id: uuid.UUID, student_id: uuid.UUID, reason: str) -> SubmitAttemptResponse:
+    async def flag_integrity_violation(
+        self,
+        attempt_id: uuid.UUID,
+        student_id: uuid.UUID,
+        reason: str,
+        answers: Optional[List[AttemptAnswerSubmission]] = None,
+    ) -> SubmitAttemptResponse:
         attempt = await self.exam_repo.get_attempt(attempt_id)
         if not attempt or attempt.student_id != student_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attempt not found")
@@ -529,7 +539,9 @@ class ExamService:
         attempt.integrity_violation_reason = reason
         attempt.integrity_flagged_at = datetime.now(timezone.utc)
         await self.db.flush()
-        return await self.submit_attempt(attempt_id, student_id, is_auto=True)
+        return await self.submit_attempt(
+            attempt_id, student_id, is_auto=True, answers=answers
+        )
 
     def _build_safe_questions(self, questions: List[Question], shuffle: bool) -> List[QuestionResponse]:
         q_list = list(questions)
@@ -567,7 +579,7 @@ class ExamService:
         selected_option_id: Optional[uuid.UUID],
         student_id: uuid.UUID,
     ):
-        attempt = await self.exam_repo.get_attempt(attempt_id)
+        attempt = await self.exam_repo.get_attempt_for_answer(attempt_id)
         if not attempt or attempt.student_id != student_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attempt not found")
         if not await is_course_unlocked(self.db, student_id, attempt.exam.course_id):
@@ -577,10 +589,36 @@ class ExamService:
         if attempt.status != AttemptStatus.IN_PROGRESS or now > ensure_utc(attempt.expires_at):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Attempt is already expired or submitted")
 
+        valid_answer = await self.db.execute(
+            select(Question.id, QuestionOption.id)
+            .outerjoin(
+                QuestionOption,
+                and_(
+                    QuestionOption.question_id == Question.id,
+                    QuestionOption.id == selected_option_id,
+                ),
+            )
+            .where(
+                Question.id == question_id,
+                Question.exam_id == attempt.exam_id,
+            )
+        )
+        answer_row = valid_answer.one_or_none()
+        if not answer_row or (
+            selected_option_id is not None and answer_row[1] is None
+        ):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Answer does not belong to this exam question")
+
         await self.exam_repo.upsert_answer(attempt_id, question_id, selected_option_id)
         return {"saved": True, "server_time": now}
 
-    async def submit_attempt(self, attempt_id: uuid.UUID, student_id: uuid.UUID, is_auto: bool = False) -> SubmitAttemptResponse:
+    async def submit_attempt(
+        self,
+        attempt_id: uuid.UUID,
+        student_id: uuid.UUID,
+        is_auto: bool = False,
+        answers: Optional[List[AttemptAnswerSubmission]] = None,
+    ) -> SubmitAttemptResponse:
         attempt = await self.exam_repo.get_attempt(attempt_id)
         if not attempt or attempt.student_id != student_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attempt not found")
@@ -605,11 +643,44 @@ class ExamService:
                 )
 
         now = datetime.now(timezone.utc)
+        answers_map = {ans.question_id: ans.selected_option_id for ans in attempt.answers}
+        if answers:
+            questions_by_id = {question.id: question for question in attempt.exam.questions}
+            seen_questions = set()
+            for answer in answers:
+                question = questions_by_id.get(answer.question_id)
+                if (
+                    not question
+                    or answer.question_id in seen_questions
+                    or answer.selected_option_id not in {option.id for option in question.options}
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Submitted answer does not belong to this exam question",
+                    )
+                seen_questions.add(answer.question_id)
+                existing = next(
+                    (row for row in attempt.answers if row.question_id == answer.question_id),
+                    None,
+                )
+                if existing:
+                    existing.selected_option_id = answer.selected_option_id
+                    existing.answered_at = now
+                else:
+                    attempt.answers.append(
+                        AttemptAnswer(
+                            attempt_id=attempt.id,
+                            question_id=answer.question_id,
+                            selected_option_id=answer.selected_option_id,
+                            answered_at=now,
+                        )
+                    )
+                answers_map[answer.question_id] = answer.selected_option_id
+
         attempt.status = AttemptStatus.AUTO_SUBMITTED if is_auto else AttemptStatus.SUBMITTED
         attempt.submitted_at = now
 
         # Grading logic
-        answers_map = {ans.question_id: ans.selected_option_id for ans in attempt.answers}
         total_score = 0.0
         exam = attempt.exam
 
@@ -653,13 +724,27 @@ class ExamService:
             task_points_awarded = await self.task_service.complete_exam_task_if_passed(exam.id, student_id)
 
         # Update course progress on enrollment
-        stmt_pub = select(func.count(Exam.id)).where(Exam.course_id == exam.course_id, Exam.status == ExamStatus.PUBLISHED)
-        pub_count_res = await self.db.execute(stmt_pub)
-        total_pub = pub_count_res.scalar() or 1
-
-        passed_count = await self.result_repo.count_passed_exams_for_student_in_course(student_id, exam.course_id)
-        if passed:
-            passed_count += 1
+        progress_stmt = (
+            select(
+                func.sum(
+                    case((Exam.status == ExamStatus.PUBLISHED, 1), else_=0)
+                ),
+                func.count(
+                    func.distinct(
+                        case((Result.passed.is_(True), Exam.id), else_=None)
+                    )
+                ),
+            )
+            .select_from(Exam)
+            .outerjoin(
+                Result,
+                and_(Result.exam_id == Exam.id, Result.student_id == student_id),
+            )
+            .where(Exam.course_id == exam.course_id)
+        )
+        progress_row = (await self.db.execute(progress_stmt)).one()
+        total_pub = int(progress_row[0] or 0) or 1
+        passed_count = int(progress_row[1] or 0)
 
         enrollment = await self.course_repo.get_enrollment(student_id, exam.course_id)
         if enrollment:
@@ -679,35 +764,6 @@ class ExamService:
                 await self.cert_service.check_and_issue_certificate(student_id, exam.course_id)
             except Exception as e:
                 logger.error("Certificate check failed: %s", e)
-
-        # 3. Generate Result PDF in background
-        user = await self.user_repo.get_by_id(student_id)
-        student_name = user.full_name if user else "Student"
-        student_code = user.student_profile.student_code if user and user.student_profile else "SBU-0000"
-        course = await self.course_repo.get_by_id(exam.course_id)
-        course_title = course.title if course else "Course"
-
-        try:
-            pdf_bytes = PDFService.render_result_pdf(
-                student_name=student_name,
-                student_code=student_code,
-                exam_title=exam.title,
-                course_title=course_title,
-                score=result_row.score,
-                total_marks=result_row.total_marks,
-                percentage=result_row.percentage,
-                grade=result_row.grade,
-                passed=result_row.passed,
-                time_taken_sec=result_row.time_taken_sec,
-                rank_in_exam=result_row.rank_in_exam or 1,
-                submitted_at=result_row.created_at,
-            )
-            pdf_path = f"results/template-v2/{result_row.id}.pdf"
-            saved_path = await StorageService.upload_file(pdf_path, pdf_bytes)
-            result_row.pdf_path = saved_path
-            await self.result_repo.update(result_row)
-        except Exception as e:
-            logger.error("Failed to generate Result PDF: %s", e)
 
         return SubmitAttemptResponse(
             result_id=result_row.id,

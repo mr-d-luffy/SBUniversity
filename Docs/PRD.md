@@ -15,7 +15,7 @@ Institutions typically run exams, results, certificates, notices and student ide
 1. One platform for the exam → result → certificate lifecycle.
 2. Role-based experience for Student, Teacher, Admin.
 3. Server-generated, verifiable PDFs (results, certificates) downloaded from the frontend.
-4. Live Top-4 ranking driven by **Task Points**, awarded automatically when tasks are completed.
+4. Live Top-4 ranking driven by points from completed tasks and teacher-awarded performance rewards.
 5. Admin control over users, courses, course teacher assignments, and student enrollments, plus visibility into progress and live analytics.
 6. Context-aware AI assistant (Aarsh Intelligence) powered by Google Gemini.
 7. Community Chat for student rooms, peer conversations, and staff support, with browser-side end-to-end encryption.
@@ -24,7 +24,7 @@ Institutions typically run exams, results, certificates, notices and student ide
 | Role | Who | Key powers |
 |---|---|---|
 | **Student** | Enrolled learners | Take exams, view results, download result PDF & certificates, view ID card, view ranking & notices, chat with AI |
-| **Teacher** | Faculty | Create/manage own courses' exams & questions, view own students' results, post notices (scoped), use AI |
+| **Teacher** | Faculty | Create/manage own courses' exams & questions, award performance points to enrolled students, view own students' results, post notices (scoped), use AI |
 | **Admin** | Platform staff | User and course control, role assignment, course teacher/student assignment, progress check, analytics, notice control, certificate revoke |
 
 ## 6. Core Features
@@ -36,11 +36,11 @@ Institutions typically run exams, results, certificates, notices and student ide
 6. Exam engine (timed, server-validated)
 7. Result page + backend-generated Result PDF
 8. Certificate page + backend-generated Certificate PDF (public verify link)
-9. Live Ranking Page (Top 4) — ranked by **Task Points**, updated automatically on task completion
+9. Live Ranking Page (Top 4) — ranked by task and teacher reward points
 10. Notice Board (Admin + Teachers post; everyone reads)
 11. Aarsh Intelligence chatbot (Gemini)
 12. Admin panel: User Control, Course Management, Progress Check, Live Analytics, Notice Control
-13. Tasks & Task Points (teacher-created tasks, points auto-awarded on completion)
+13. Tasks & Points (task points auto-awarded on completion; teachers can grant extra performance rewards)
 14. Course-scoped live whiteboard with teacher controls and enrolled-student participation
 15. Community Chat with encrypted text and voice messages
 
@@ -83,7 +83,7 @@ Institutions typically run exams, results, certificates, notices and student ide
 - 7.8.1 Completion rule **[A2]**: all published exams of the course passed → certificate issued; admin can revoke.
 
 ### 7.9 Live Ranking Page (Top 4)
-- Ranked by **Task Points** = total points of a student's completed tasks (see 7.13). Points are awarded **automatically** on task completion, so the ranking needs no manual action.
+- Ranked by **Points** = completed-task points plus teacher-awarded performance rewards (see 7.13). Both update rankings immediately.
 - Shows the top 4 students: rank, name, avatar, total points, tasks completed. Updates live (SSE) the moment points are awarded. Filter: Overall / by Course.
 - Logged-in student also sees "Your rank" and their points.
 - **Tie-break [A3]:** equal points → the student who reached that total first ranks higher.
@@ -121,10 +121,13 @@ Institutions typically run exams, results, certificates, notices and student ide
   - Exam task: on submit, if the student passed → completion recorded and points awarded instantly, in the same transaction as grading.
   - Assignment task: on teacher **approval** → completion recorded and points awarded instantly. Rejection awards nothing (student may resubmit).
   - Leaderboard refreshes automatically after every award (see 7.9).
+- **Teacher performance rewards**
+  - A teacher can award 1–1,000 extra points with a reason to an active student enrolled in one of that teacher's courses.
+  - Each award is recorded with its course, student, teacher, amount, reason, and timestamp; it updates overall and course rankings but does not increment tasks completed.
 - Points are awarded **once per task per student** (retries or extra attempts never double-award).
 - Points are fixed per task and **locked** once anyone has completed it (create a new task to change points).
 - Student: sees open / pending / completed tasks, points per task, total points; gets an in-app toast when points are awarded.
-- Teacher: create/edit/archive tasks for **own courses**, review the approval queue. Admin: all courses, can revoke a completion.
+- Teacher: create/edit/archive tasks and award performance rewards for **own courses**, review the approval queue. Admin: all courses, can revoke a completion.
 - Points are computed server-side only; clients can never send or edit points.
 
 ### 7.14 Live Classroom Whiteboard
@@ -171,7 +174,7 @@ Institutions typically run exams, results, certificates, notices and student ide
 | `/teacher/dashboard` | Teacher dashboard | Teacher |
 | `/teacher/exams`, `/teacher/exams/new`, `/teacher/exams/[id]` | Manage exams | Teacher |
 | `/teacher/notices` | Teacher notices | Teacher |
-| `/teacher/tasks` | Manage tasks & approval queue | Teacher |
+| `/teacher/tasks` | Manage tasks, approval queue & performance rewards | Teacher |
 | `/whiteboard` | Course live whiteboard | Assigned teacher / enrolled student |
 | `/admin` | Admin overview | Admin |
 | `/admin/users` | User control | Admin |
@@ -183,7 +186,7 @@ Institutions typically run exams, results, certificates, notices and student ide
 ## 10. User Journeys
 **Student:** Sign up → dashboard → open enrolled course → start exam → answer → submit → result page → download Result PDF → pass all course exams → certificate auto-issued → download → earns Task Points automatically as tasks complete → checks live rank.
 
-**Teacher:** Sign in (role granted by admin) → create exam + questions → publish → monitor submissions → post notice → view results.
+**Teacher:** Sign in (role granted by admin) → create exam + questions → publish → monitor submissions → reward student performance → post notice → view results.
 
 **Admin:** Sign in → promote user to teacher → check analytics → moderate notice → revoke/re-issue certificate.
 
@@ -214,7 +217,7 @@ Payments, video lessons/video conferencing, proctoring/webcam, email/SMS, multi-
 ## 17. Assumptions (please confirm or correct)
 - **[A1]** Teacher/Admin roles are granted only by Admin (no self-selection of role at signup).
 - **[A2]** No lesson content in MVP; course progress = % of the course's published exams passed. Certificate issued at 100%.
-- **[A3]** Live ranking = total **Task Points** (sum of points of completed, non-revoked tasks), all-time. Tie-break: whoever reached the total first. Exam marks do not affect rank.
+- **[A3]** Live ranking = completed-task points plus teacher-awarded performance rewards, all-time. Tie-break: whoever reached the total first. Exam marks do not affect rank.
 - **[A4]** Expected scale ≈ 5,000 users / 500 concurrent exam takers.
 - **[A5]** Admin MFA is expected to be configured through Clerk by the deployment owner; this repository does not verify or enforce that setting.
 - **[A6]** Python version is **3.13** (interpreted from "python13.3").

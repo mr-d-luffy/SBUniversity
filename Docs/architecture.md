@@ -250,7 +250,8 @@ server/
 - `POST /assistant/chat` (streams) · `GET /assistant/sessions` · `GET /assistant/sessions/{id}` · `DELETE /assistant/sessions/{id}`
 
 **Teacher**
-- `GET /teacher/dashboard` · `GET /teacher/courses/{id}/results`
+- `GET /teacher/dashboard` · `GET /teacher/courses/{id}/results` · `GET /teacher/courses/{id}/students`
+- `POST /teacher/rewards` (award points to an active student enrolled in the teacher's course)
 
 **Admin** (all require admin)
 - `GET /admin/users` · `PATCH /admin/users/{id}/role` · `PATCH /admin/users/{id}/status` · `DELETE /admin/users/{id}` · `POST /admin/enrollments`

@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/ui/Card";
 import { ApprovalQueue } from "@/components/features/ApprovalQueue";
 import { TeacherTaskCreator } from "@/components/features/TeacherTaskCreator";
 import { TeacherTaskManager } from "@/components/features/TeacherTaskManager";
+import { TeacherRewardPoints } from "@/components/features/TeacherRewardPoints";
 
 export const metadata = { title: "Task Approvals | Faculty" };
 
@@ -21,6 +22,9 @@ export default function TeacherTasks() {
           </div>
         }
       />
+      <section className="mt-6" aria-label="Award reward points">
+        <TeacherRewardPoints />
+      </section>
       <section className="mt-6 space-y-3" aria-labelledby="task-approval-heading">
         <div className="flex items-center justify-between gap-3">
           <h2 id="task-approval-heading" className="font-heading text-xl font-bold text-green-900">Pending Task Approvals</h2>

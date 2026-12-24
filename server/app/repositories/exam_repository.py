@@ -1,10 +1,21 @@
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
+
+from app.db.models.course import Course, CourseTeacher
+from app.db.models.exam import (
+    AttemptAnswer,
+    AttemptStatus,
+    Exam,
+    ExamAttempt,
+    ExamStatus,
+    Question,
+)
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.db.models.exam import AttemptAnswer, AttemptStatus, Exam, ExamAttempt, ExamStatus, Question, QuestionOption
 
 
 class ExamRepository:
@@ -70,9 +81,17 @@ class ExamRepository:
             select(ExamAttempt)
             .options(
                 selectinload(ExamAttempt.exam).selectinload(Exam.questions).selectinload(Question.options),
-                selectinload(ExamAttempt.student),
                 selectinload(ExamAttempt.answers),
             )
+            .where(ExamAttempt.id == attempt_id)
+        )
+        res = await self.db.execute(stmt)
+        return res.scalar_one_or_none()
+
+    async def get_attempt_for_answer(self, attempt_id: uuid.UUID) -> Optional[ExamAttempt]:
+        stmt = (
+            select(ExamAttempt)
+            .options(selectinload(ExamAttempt.exam))
             .where(ExamAttempt.id == attempt_id)
         )
         res = await self.db.execute(stmt)
@@ -111,7 +130,9 @@ class ExamRepository:
         res = await self.db.execute(stmt)
         return res.scalar_one()
 
-    async def list_pending_integrity_reviews(self) -> List[ExamAttempt]:
+    async def list_pending_integrity_reviews(
+        self, teacher_id: Optional[uuid.UUID] = None
+    ) -> List[ExamAttempt]:
         stmt = (
             select(ExamAttempt)
             .options(
@@ -124,6 +145,19 @@ class ExamRepository:
             )
             .order_by(ExamAttempt.integrity_flagged_at.desc())
         )
+        if teacher_id:
+            stmt = (
+                stmt.join(Exam, Exam.id == ExamAttempt.exam_id)
+                .join(Course, Course.id == Exam.course_id)
+                .where(
+                    (Course.teacher_id == teacher_id)
+                    | Course.id.in_(
+                        select(CourseTeacher.course_id).where(
+                            CourseTeacher.teacher_id == teacher_id
+                        )
+                    )
+                )
+            )
         res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
@@ -138,27 +172,51 @@ class ExamRepository:
         await self.db.refresh(attempt)
         return attempt
 
-    async def upsert_answer(self, attempt_id: uuid.UUID, question_id: uuid.UUID, selected_option_id: Optional[uuid.UUID]) -> AttemptAnswer:
-        stmt = select(AttemptAnswer).where(
-            AttemptAnswer.attempt_id == attempt_id,
-            AttemptAnswer.question_id == question_id,
-        )
-        res = await self.db.execute(stmt)
-        ans = res.scalar_one_or_none()
-        if ans:
-            ans.selected_option_id = selected_option_id
-            ans.answered_at = datetime.now(timezone.utc)
-        else:
-            ans = AttemptAnswer(
-                attempt_id=attempt_id,
-                question_id=question_id,
-                selected_option_id=selected_option_id,
-                answered_at=datetime.now(timezone.utc),
+    async def upsert_answer(
+        self,
+        attempt_id: uuid.UUID,
+        question_id: uuid.UUID,
+        selected_option_id: Optional[uuid.UUID],
+    ) -> None:
+        values = {
+            "attempt_id": attempt_id,
+            "question_id": question_id,
+            "selected_option_id": selected_option_id,
+            "answered_at": datetime.now(timezone.utc),
+        }
+        dialect = self.db.bind.dialect.name if self.db.bind is not None else ""
+        if dialect == "postgresql":
+            stmt = pg_insert(AttemptAnswer).values(**values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[AttemptAnswer.attempt_id, AttemptAnswer.question_id],
+                set_={
+                    "selected_option_id": selected_option_id,
+                    "answered_at": values["answered_at"],
+                },
             )
-            self.db.add(ans)
+            await self.db.execute(stmt)
+        elif dialect == "sqlite":
+            stmt = sqlite_insert(AttemptAnswer).values(**values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[AttemptAnswer.attempt_id, AttemptAnswer.question_id],
+                set_={
+                    "selected_option_id": selected_option_id,
+                    "answered_at": values["answered_at"],
+                },
+            )
+            await self.db.execute(stmt)
+        else:
+            stmt = select(AttemptAnswer).where(
+                AttemptAnswer.attempt_id == attempt_id,
+                AttemptAnswer.question_id == question_id,
+            )
+            ans = (await self.db.execute(stmt)).scalar_one_or_none()
+            if ans:
+                ans.selected_option_id = selected_option_id
+                ans.answered_at = values["answered_at"]
+            else:
+                self.db.add(AttemptAnswer(**values))
         await self.db.commit()
-        await self.db.refresh(ans)
-        return ans
 
     async def list_expired_in_progress_attempts(self) -> List[ExamAttempt]:
         stmt = select(ExamAttempt).where(

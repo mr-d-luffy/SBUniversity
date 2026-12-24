@@ -4,9 +4,9 @@ SiliconBrains University is a role-based learning platform with student, teacher
 
 ## Current capabilities
 
-- Student and teacher dashboards, course enrollment, exams, results, certificates, and tasks with Task Points.
+- Student and teacher dashboards, course enrollment, exams, results, certificates, tasks, and teacher-awarded performance points.
 - Lifetime course unlocks through admin-approved, one-time activation keys; students can request keys after QR payment, and admins/assigned teachers manage course prices and discounts.
-- Live Task Points ranking, notices, analytics, and an AI study assistant named Aarsh Intelligence.
+- Live task and reward points ranking, notices, analytics, and an AI study assistant named Aarsh Intelligence.
 - Course-scoped live whiteboards with teacher controls, student participation, and expiring classroom chat.
 - Community Chat with Help & Support, browser-side end-to-end encryption for text and voice messages, and 48-hour inactivity cleanup for conversation/message database history and key envelopes. Device and conversation keys are retained locally without a TTL; separately stored audio objects are not removed by that database cleanup. See [the security policy](./Docs/SECURITY_AND_ACCESS_CONTROL.md#community-chat-encryption).
 - Admin controls for users, course creation and editing, teacher/student course assignments, and account deletion.

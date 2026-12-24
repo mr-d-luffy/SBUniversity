@@ -1,21 +1,25 @@
 import uuid
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.deps import get_current_user, require_role
 from app.db.models.course import Course, CourseTeacher, Enrollment, EnrollmentStatus
 from app.db.models.exam import Exam
 from app.db.models.notice import Notice
 from app.db.models.result import Result
+from app.db.models.reward import StudentReward
 from app.db.models.task import CompletionStatus, Task, TaskCompletion
 from app.db.models.user import User, UserRole, UserStatus
 from app.db.session import get_db
 from app.repositories.course_repository import CourseRepository
-from app.schemas.result import ResultResponse
-from app.schemas.task import TeacherTaskCourseOption, TeacherTaskStudentOption
 from app.schemas.course import CourseCreate, CoursePricingUpdate, CourseResponse
+from app.schemas.result import ResultResponse
+from app.schemas.reward import StudentRewardCreate, StudentRewardResponse
+from app.schemas.task import TeacherTaskCourseOption, TeacherTaskStudentOption
 from app.services.course_service import CourseService
+from app.services.ranking_service import RankingService
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/teacher", tags=["Teacher"], dependencies=[Depends(require_role([UserRole.TEACHER, UserRole.ADMIN]))])
 
@@ -181,8 +185,12 @@ async def list_course_students_for_task(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    course = await db.get(Course, course_id)
-    if not course:
+    course_exists = await db.scalar(select(Course.id).where(Course.id == course_id))
+    if not course_exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    if current_user.role == UserRole.TEACHER and not await CourseRepository(
+        db
+    ).is_teacher_assigned(course_id, current_user.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
     stmt = (
         select(User.id, User.full_name, User.email)
@@ -200,6 +208,61 @@ async def list_course_students_for_task(
         TeacherTaskStudentOption(id=row.id, full_name=row.full_name, email=row.email)
         for row in rows
     ]
+
+
+@router.post(
+    "/rewards",
+    response_model=StudentRewardResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def award_student_reward(
+    data: StudentRewardCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    course_exists = await db.scalar(
+        select(Course.id).where(Course.id == data.course_id)
+    )
+    if not course_exists or (
+        current_user.role == UserRole.TEACHER
+        and not await CourseRepository(db).is_teacher_assigned(
+            data.course_id, current_user.id
+        )
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+
+    enrollment = await db.scalar(
+        select(Enrollment.id).where(
+            Enrollment.course_id == data.course_id,
+            Enrollment.student_id == data.student_id,
+            Enrollment.status == EnrollmentStatus.ACTIVE,
+        )
+    )
+    active_student_id = await db.scalar(
+        select(User.id).where(
+            User.id == data.student_id,
+            User.role == UserRole.STUDENT,
+            User.status == UserStatus.ACTIVE,
+        )
+    )
+    if not enrollment or not active_student_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active student enrollment not found",
+        )
+
+    reward = StudentReward(
+        student_id=data.student_id,
+        course_id=data.course_id,
+        awarded_by=current_user.id,
+        points=data.points,
+        reason=data.reason.strip(),
+    )
+    db.add(reward)
+    await db.commit()
+    await db.refresh(reward)
+    await RankingService(db).refresh_student(data.student_id)
+    return reward
 
 
 @router.get("/courses/{course_id}/results", response_model=List[ResultResponse])

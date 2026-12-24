@@ -52,6 +52,7 @@ from app.db.models.whiteboard import (
 )
 from app.db.models.audit import AuditLog
 from app.db.models.activity import UserActivityDay
+from app.db.models.reward import StudentReward
 from app.db.models.security_event import SecurityRequestEvent
 
 __all__ = [
@@ -110,5 +111,6 @@ __all__ = [
     "WhiteboardMessage",
     "AuditLog",
     "UserActivityDay",
+    "StudentReward",
     "SecurityRequestEvent",
 ]

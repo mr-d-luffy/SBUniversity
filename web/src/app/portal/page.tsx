@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { getSession, ROLE_HOME, DEMO } from "@/lib/auth";
+
+export const metadata: Metadata = {
+  title: "Portal Access",
+  robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
+};
 
 export default async function PortalPage() {
   const session = await getSession();

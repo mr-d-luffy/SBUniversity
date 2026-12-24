@@ -43,7 +43,8 @@ server/
 │   │       ├── exam.py              # Exam, Question, QuestionOption, ExamAttempt, AttemptAnswer
 │   │       ├── result.py            # Result
 │   │       ├── certificate.py       # Certificate
-│   │       ├── task.py              # Task, TaskCompletion (Task Points engine)
+│   │       ├── task.py              # Task, TaskCompletion (task points engine)
+│   │       ├── reward.py            # Teacher-awarded student performance points
 │   │       ├── notice.py            # Notice
 │   │       ├── chat.py              # AI chat, community conversations, devices, and key envelopes
 │   │       └── audit.py             # AuditLog
@@ -51,7 +52,7 @@ server/
 │   ├── repositories/                # Domain data access layers
 │   ├── services/                    # Business logic services
 │   │   ├── exam_service.py          # Exam attempts, timer, grading, automatic task completion
-│   │   ├── task_service.py          # Task Points awarding, approval queue, admin revoke
+│   │   ├── task_service.py          # Task points awarding, approval queue, admin revoke
 │   │   ├── ranking_service.py       # Live Top 4 Redis leaderboard & SSE broadcast
 │   │   ├── certificate_service.py   # Course completion check, issuance, verification
 │   │   ├── pdf_service.py           # ReportLab branded result & certificate PDFs

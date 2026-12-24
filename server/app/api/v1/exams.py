@@ -1,12 +1,20 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+
 from app.core.deps import get_current_user, require_role
-from app.db.models.course import Course, CourseTeacher, CourseUnlock, Enrollment, EnrollmentStatus
-from app.db.models.exam import AttemptAnswer, AttemptStatus, Exam, ExamAttempt, ExamStatus, Question, QuestionOption
+from app.db.models.course import (
+    Course,
+    CourseTeacher,
+    CourseUnlock,
+    Enrollment,
+    EnrollmentStatus,
+)
+from app.db.models.exam import (
+    Exam,
+    ExamAttempt,
+    ExamStatus,
+    Question,
+)
 from app.db.models.user import User, UserRole
 from app.db.session import get_db
 from app.repositories.course_repository import CourseRepository
@@ -25,10 +33,15 @@ from app.schemas.exam import (
     QuestionOptionResponse,
     QuestionResponse,
     StartAttemptResponse,
+    SubmitAttemptRequest,
     SubmitAttemptResponse,
 )
-from app.services.exam_service import ExamService
 from app.services.course_access_service import is_course_unlocked
+from app.services.exam_service import ExamService
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="", tags=["Exams"])
 
@@ -39,31 +52,33 @@ async def list_exams(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(Exam).options(
+    question_count = (
+        select(func.count(Question.id))
+        .where(Question.exam_id == Exam.id)
+        .correlate(Exam)
+        .scalar_subquery()
+    )
+    stmt = select(Exam, question_count.label("questions_count")).options(
         selectinload(Exam.course),
-        selectinload(Exam.questions),
         selectinload(Exam.task),
     )
 
     if current_user.role == UserRole.STUDENT:
         # Enrolled published courses only
-        enrolled_stmt = select(Enrollment.course_id).where(
+        enrolled_ids = select(Enrollment.course_id).where(
             Enrollment.student_id == current_user.id,
             Enrollment.status == EnrollmentStatus.ACTIVE,
         )
-        enrolled_stmt = enrolled_stmt.join(
+        enrolled_ids = enrolled_ids.join(
             CourseUnlock,
             (CourseUnlock.course_id == Enrollment.course_id)
             & (CourseUnlock.student_id == Enrollment.student_id),
         )
-        enrolled_ids = (await db.execute(enrolled_stmt)).scalars().all()
-        approved_exam_ids = (await db.scalars(
-            select(ExamAttempt.exam_id).where(
+        approved_exam_ids = select(ExamAttempt.exam_id).where(
                 ExamAttempt.student_id == current_user.id,
                 ExamAttempt.integrity_violation.is_(True),
                 ExamAttempt.reexam_approved_at.is_not(None),
             ).distinct()
-        )).all()
         stmt = stmt.where(
             Exam.course_id.in_(enrolled_ids),
             or_(Exam.status == ExamStatus.PUBLISHED, Exam.id.in_(approved_exam_ids)),
@@ -78,32 +93,55 @@ async def list_exams(
                 ),
             )
         )
-        teacher_course_ids = (await db.execute(courses_stmt)).scalars().all()
-        stmt = stmt.where(Exam.course_id.in_(teacher_course_ids))
+        stmt = stmt.where(Exam.course_id.in_(courses_stmt))
 
     if course_id:
         stmt = stmt.where(Exam.course_id == course_id)
 
     stmt = stmt.order_by(Exam.start_at.desc())
     res = await db.execute(stmt)
-    exams = list(res.scalars().all())
+    exam_rows = res.all()
+    exams = [row[0] for row in exam_rows]
+    question_counts = {exam.id: int(count) for exam, count in exam_rows}
 
     # Map task points
     result = []
-    exam_service = ExamService(db)
+    reexam_counts = {}
+    if current_user.role == UserRole.STUDENT and exams:
+        counts_stmt = (
+            select(
+                ExamAttempt.exam_id,
+                func.sum(
+                    case(
+                        (ExamAttempt.reexam_approved_at.is_not(None), 1),
+                        else_=0,
+                    )
+                ),
+                func.count(ExamAttempt.id),
+            )
+            .where(
+                ExamAttempt.student_id == current_user.id,
+                ExamAttempt.exam_id.in_([exam.id for exam in exams]),
+            )
+            .group_by(ExamAttempt.exam_id)
+        )
+        reexam_counts = {
+            exam_id: (int(approval_count), int(attempt_count))
+            for exam_id, approval_count, attempt_count in (await db.execute(counts_stmt)).all()
+        }
+
     for ex in exams:
         reexam_available = False
         if current_user.role == UserRole.STUDENT:
-            approval_count = await exam_service.exam_repo.count_reexam_approvals(ex.id, current_user.id)
+            approval_count, attempt_count = reexam_counts.get(ex.id, (0, 0))
             if approval_count:
-                attempt_count = await exam_service.exam_repo.count_attempts(ex.id, current_user.id)
                 reexam_available = attempt_count < ex.max_attempts + approval_count
             if ex.status != ExamStatus.PUBLISHED and not reexam_available:
                 continue
         ex_dict = ExamResponse.model_validate(ex)
         ex_dict.task_points = ex.task.points if ex.task else 0
         ex_dict.course_title = ex.course.title if ex.course else None
-        ex_dict.questions_count = len(ex.questions)
+        ex_dict.questions_count = question_counts[ex.id]
         ex_dict.reexam_available = reexam_available
         result.append(ex_dict)
     return result
@@ -349,11 +387,14 @@ async def autosave_answer(
 @router.post("/attempts/{attempt_id}/submit", response_model=SubmitAttemptResponse)
 async def submit_exam_attempt(
     attempt_id: uuid.UUID,
+    body: Optional[SubmitAttemptRequest] = None,
     current_user: User = Depends(require_role(UserRole.STUDENT)),
     db: AsyncSession = Depends(get_db),
 ):
     service = ExamService(db)
-    return await service.submit_attempt(attempt_id, current_user.id)
+    return await service.submit_attempt(
+        attempt_id, current_user.id, answers=body.answers if body else None
+    )
 
 
 @router.post("/attempts/{attempt_id}/integrity-violation", response_model=SubmitAttemptResponse)
@@ -363,4 +404,6 @@ async def flag_integrity_violation(
     current_user: User = Depends(require_role(UserRole.STUDENT)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await ExamService(db).flag_integrity_violation(attempt_id, current_user.id, body.reason)
+    return await ExamService(db).flag_integrity_violation(
+        attempt_id, current_user.id, body.reason, body.answers
+    )

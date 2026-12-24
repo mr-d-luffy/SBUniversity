@@ -19,6 +19,7 @@ from app.db.models.user import (
     UserRole,
     UserStatus,
 )
+from app.repositories.task_repository import TaskRepository
 from app.schemas.analytics import (
     OverviewAnalyticsResponse,
     PublicStatsResponse,
@@ -235,28 +236,16 @@ class AnalyticsService:
                 )
             ).all()
         }
-        task_stats = {
-            student_id: (count, points)
-            for student_id, count, points in (
-                await self.db.execute(
-                    select(
-                        TaskCompletion.student_id,
-                        func.count(TaskCompletion.id),
-                        func.sum(TaskCompletion.points_awarded),
-                    )
-                    .where(
-                        TaskCompletion.student_id.in_(student_ids),
-                        TaskCompletion.status == CompletionStatus.COMPLETED,
-                    )
-                    .group_by(TaskCompletion.student_id)
-                )
-            ).all()
-        }
+        student_point_summaries = await TaskRepository(
+            self.db
+        ).get_student_points_summaries(student_ids)
 
         items: List[StudentAnalyticsItem] = []
         for student in students:
             exams_taken, average = result_stats.get(student.id, (0, 0))
-            tasks_completed, points = task_stats.get(student.id, (0, 0))
+            summary = student_point_summaries.get(student.id)
+            points = summary[2] if summary else 0
+            tasks_completed = summary[3] if summary else 0
             profile = student.student_profile
             dept_name = (
                 profile.department.name

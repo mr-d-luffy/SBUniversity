@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
+
+from app.db.models.exam import ExamStatus
 from pydantic import BaseModel, ConfigDict, Field
-from app.db.models.exam import AttemptStatus, ExamStatus
 
 
 class QuestionOptionCreate(BaseModel):
@@ -123,6 +124,15 @@ class AutosaveAnswerResponse(BaseModel):
     server_time: datetime
 
 
+class AttemptAnswerSubmission(BaseModel):
+    question_id: uuid.UUID
+    selected_option_id: uuid.UUID
+
+
+class SubmitAttemptRequest(BaseModel):
+    answers: List[AttemptAnswerSubmission] = Field(default_factory=list)
+
+
 class SubmitAttemptResponse(BaseModel):
     result_id: uuid.UUID
     attempt_id: uuid.UUID
@@ -138,6 +148,7 @@ class SubmitAttemptResponse(BaseModel):
 
 class IntegrityViolationRequest(BaseModel):
     reason: str = Field(pattern="^(tab_hidden|window_blur)$")
+    answers: List[AttemptAnswerSubmission] = Field(default_factory=list)
 
 
 class IntegrityReviewResponse(BaseModel):

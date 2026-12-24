@@ -5,11 +5,21 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { GraduationCap, ShieldCheck, ScrollText, Scale } from "lucide-react";
 import { AboutBackButton } from "@/components/features/AboutBackButton";
+import { getSiteUrl } from "@/lib/site-url";
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: "About, Privacy Policy, Terms of Use & License",
-  description: "Learn about SiliconBrains University and read our Privacy Policy, Terms of Use and software license.",
-  alternates: { canonical: "/about" },
+  title: { absolute: "About SiliconBrains University | Online Learning Platform" },
+  description: "Explore SiliconBrains University's learning platform for courses, timed exams, assignments and student progress. Read our privacy policy and terms of use.",
+  ...(siteUrl ? { alternates: { canonical: "/about" } } : {}),
+  openGraph: {
+    type: "article",
+    title: "About SiliconBrains University | Online Learning Platform",
+    description: "Learn about the platform's course, assessment and student progress tools, with links to privacy and terms information.",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "SiliconBrains University online learning platform" }],
+    ...(siteUrl ? { url: `${siteUrl}/about` } : {}),
+  },
 };
 
 const licenseText = readFileSync(path.resolve(process.cwd(), "../LICENSE.md"), "utf8");

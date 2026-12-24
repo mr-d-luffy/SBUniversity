@@ -1,9 +1,7 @@
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     Course,
     CourseKeyRequest,
@@ -13,6 +11,9 @@ from app.db.models import (
     EnrollmentStatus,
     Task,
 )
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @pytest.mark.asyncio
@@ -129,17 +130,22 @@ async def test_exam_lifecycle_grading_and_task_points(client: AsyncClient, db_se
     )
     assert edit_started_exam.status_code == 409
 
-    # 6. Student autosaves correct answer
+    # 6. Student autosaves an answer, which is later replaced atomically by submit
+    incorrect_opt_id = next(o["id"] for o in q_data["options"] if o["text"] == "O(n)")
     resp = await client.put(
         f"/attempts/{attempt_id}/answers/{q_data['id']}",
-        json={"selected_option_id": opt_correct_id},
+        json={"selected_option_id": incorrect_opt_id},
         headers={"Authorization": "Bearer dev-token-student-u_student1"},
     )
     assert resp.status_code == 200
     assert resp.json()["saved"] is True
 
     # 7. Student submits attempt
-    resp = await client.post(f"/attempts/{attempt_id}/submit", headers={"Authorization": "Bearer dev-token-student-u_student1"})
+    resp = await client.post(
+        f"/attempts/{attempt_id}/submit",
+        json={"answers": [{"question_id": q_data["id"], "selected_option_id": opt_correct_id}]},
+        headers={"Authorization": "Bearer dev-token-student-u_student1"},
+    )
     assert resp.status_code == 200
     submit_res = resp.json()
     assert submit_res["score"] == 10.0

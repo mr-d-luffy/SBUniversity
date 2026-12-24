@@ -2,10 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
+from app.db.models.reward import StudentReward
 from app.db.models.task import (
     CompletionStatus,
     Task,
@@ -18,11 +15,35 @@ from app.db.models.task import (
     TaskVideoProgress,
 )
 from app.db.models.user import User
+from sqlalchemy import and_, func, literal, or_, select, union_all
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 
 class TaskRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    @staticmethod
+    def _point_events():
+        return union_all(
+            select(
+                TaskCompletion.student_id.label("student_id"),
+                TaskCompletion.points_awarded.label("points"),
+                literal(1).label("tasks_completed"),
+                TaskCompletion.completed_at.label("earned_at"),
+                Task.course_id.label("course_id"),
+            )
+            .join(Task, Task.id == TaskCompletion.task_id)
+            .where(TaskCompletion.status == CompletionStatus.COMPLETED),
+            select(
+                StudentReward.student_id.label("student_id"),
+                StudentReward.points.label("points"),
+                literal(0).label("tasks_completed"),
+                StudentReward.created_at.label("earned_at"),
+                StudentReward.course_id.label("course_id"),
+            ),
+        )
 
     async def get_by_id(self, task_id: uuid.UUID) -> Optional[Task]:
         stmt = select(Task).options(selectinload(Task.course), selectinload(Task.creator)).where(Task.id == task_id)
@@ -256,16 +277,14 @@ class TaskRepository:
     async def get_student_points_summary(self, student_id: uuid.UUID) -> Tuple[int, int, Optional[datetime]]:
         """
         Returns (total_points, tasks_completed, last_completed_at)
-        Only considers status = 'completed'.
+        Includes teacher rewards in points but not in the task count.
         """
+        events = self._point_events().subquery("point_events")
         stmt = select(
-            func.coalesce(func.sum(TaskCompletion.points_awarded), 0),
-            func.count(TaskCompletion.id),
-            func.max(TaskCompletion.completed_at),
-        ).where(
-            TaskCompletion.student_id == student_id,
-            TaskCompletion.status == CompletionStatus.COMPLETED,
-        )
+            func.coalesce(func.sum(events.c.points), 0),
+            func.coalesce(func.sum(events.c.tasks_completed), 0),
+            func.max(events.c.earned_at),
+        ).where(events.c.student_id == student_id)
         res = await self.db.execute(stmt)
         row = res.one()
         return int(row[0]), int(row[1]), row[2]
@@ -275,22 +294,23 @@ class TaskRepository:
         student_id: uuid.UUID,
         course_id: uuid.UUID,
     ) -> Optional[Tuple[int, int, int]]:
+        all_events = self._point_events().subquery("point_events")
+        events = select(all_events).where(all_events.c.course_id == course_id).subquery(
+            "course_point_events"
+        )
         summary = (
             select(
-                TaskCompletion.student_id.label("student_id"),
-                func.sum(TaskCompletion.points_awarded).label("points"),
-                func.count(TaskCompletion.id).label("tasks_completed"),
-                func.max(TaskCompletion.completed_at).label("last_completed_at"),
+                events.c.student_id.label("student_id"),
+                func.sum(events.c.points).label("points"),
+                func.sum(events.c.tasks_completed).label("tasks_completed"),
+                func.max(events.c.earned_at).label("last_completed_at"),
             )
-            .join(User, User.id == TaskCompletion.student_id)
-            .join(Task, Task.id == TaskCompletion.task_id)
+            .join(User, User.id == events.c.student_id)
             .where(
-                TaskCompletion.status == CompletionStatus.COMPLETED,
                 User.status == "active",
-                Task.course_id == course_id,
             )
-            .group_by(TaskCompletion.student_id)
-            .having(func.sum(TaskCompletion.points_awarded) > 0)
+            .group_by(events.c.student_id)
+            .having(func.sum(events.c.points) > 0)
             .subquery()
         )
         ranked = (
@@ -327,23 +347,26 @@ class TaskRepository:
         if not student_ids:
             return {}
 
+        events = self._point_events().subquery("point_events")
+        summaries = (
+            select(
+                events.c.student_id,
+                func.sum(events.c.points).label("points"),
+                func.sum(events.c.tasks_completed).label("tasks_completed"),
+            )
+            .group_by(events.c.student_id)
+            .subquery("student_point_summaries")
+        )
         stmt = (
             select(
                 User.id,
                 User.full_name,
                 User.avatar_url,
-                func.coalesce(func.sum(TaskCompletion.points_awarded), 0),
-                func.count(TaskCompletion.id),
+                func.coalesce(summaries.c.points, 0),
+                func.coalesce(summaries.c.tasks_completed, 0),
             )
-            .outerjoin(
-                TaskCompletion,
-                and_(
-                    TaskCompletion.student_id == User.id,
-                    TaskCompletion.status == CompletionStatus.COMPLETED,
-                ),
-            )
+            .outerjoin(summaries, summaries.c.student_id == User.id)
             .where(User.id.in_(student_ids), User.status == "active")
-            .group_by(User.id, User.full_name, User.avatar_url)
         )
         rows = (await self.db.execute(stmt)).all()
         return {
@@ -356,31 +379,28 @@ class TaskRepository:
         Database fallback for leaderboard:
         Returns list of (student_id, name, avatar_url, points, tasks_completed, last_completed_at)
         """
+        events = self._point_events().subquery("point_events")
         stmt = (
             select(
-                TaskCompletion.student_id,
+                events.c.student_id,
                 User.full_name,
                 User.avatar_url,
-                func.sum(TaskCompletion.points_awarded).label("points"),
-                func.count(TaskCompletion.id).label("tasks_completed"),
-                func.max(TaskCompletion.completed_at).label("last_completed_at"),
+                func.sum(events.c.points).label("points"),
+                func.sum(events.c.tasks_completed).label("tasks_completed"),
+                func.max(events.c.earned_at).label("last_completed_at"),
             )
-            .join(User, User.id == TaskCompletion.student_id)
-            .join(Task, Task.id == TaskCompletion.task_id)
-            .where(
-                TaskCompletion.status == CompletionStatus.COMPLETED,
-                User.status == "active",
-            )
+            .join(User, User.id == events.c.student_id)
+            .where(User.status == "active")
         )
         if course_id:
-            stmt = stmt.where(Task.course_id == course_id)
+            stmt = stmt.where(events.c.course_id == course_id)
 
         stmt = (
-            stmt.group_by(TaskCompletion.student_id, User.full_name, User.avatar_url)
-            .having(func.sum(TaskCompletion.points_awarded) > 0)
+            stmt.group_by(events.c.student_id, User.full_name, User.avatar_url)
+            .having(func.sum(events.c.points) > 0)
             .order_by(
-                func.sum(TaskCompletion.points_awarded).desc(),
-                func.max(TaskCompletion.completed_at).asc(),
+                func.sum(events.c.points).desc(),
+                func.max(events.c.earned_at).asc(),
             )
             .limit(limit)
         )

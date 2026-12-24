@@ -67,7 +67,7 @@ flowchart LR
 | Result service | Results, review, PDF trigger | `/results` | DB, PDF svc, Storage | — |
 | PDF service | Render result & certificate PDFs, QR codes | internal `render_result_pdf`, `render_certificate_pdf` | Storage | ReportLab, qrcode |
 | Certificate service | Completion check, issue, revoke, verify | `/certificates`, `/public/verify/*` | DB, PDF svc | — |
-| Ranking service | Recompute student's Task Points → absolute ZADD, top-4, my rank, SSE broadcast, startup rebuild | `/ranking/*` | Redis, DB (`task_completions`) | redis-py |
+| Ranking service | Recompute student's points → absolute ZADD, top-4, my rank, SSE broadcast, startup rebuild | `/ranking/*` | Redis, DB (`task_completions`, `student_rewards`) | redis-py |
 | Notice service | Notice CRUD, audience filtering, legacy cache-key invalidation | `/notices` | DB, Redis | — |
 | AI service | Prompting, safety checks, Gemini streaming, history | `/assistant/*` | Gemini, DB, Redis | google-genai |
 | Analytics service | Aggregates for admin, SSE refresh | `/admin/analytics/*` | DB, Redis | — |
@@ -201,16 +201,17 @@ sequenceDiagram
     A->>D: upsert attempt_answers (reject if expired)
   end
   S->>W: Submit (or timer ends)
-  W->>A: POST /attempts/{id}/submit
-  A->>D: TX: grade, insert result, update progress
+  W->>A: POST /attempts/{id}/submit {answers: [...]}
+  A->>D: TX: save final answer batch, grade, insert result, update progress
   Note over A,D: If passed and an exam task exists, INSERT task_completion with points in the same TX (unique per task and student)
   A->>R: after commit, recompute total from DB then ZADD lb:overall and lb:course:{id}
   A->>R: PUBLISH lb:updates (SSE pushes new Top 4)
   A->>D: completion check → insert certificate if complete
   A-->>W: result summary
-  W->>A: GET /results/{id}/pdf
-  A-->>W: PDF stream → browser download
+  W->>A: GET /results/{id}/pdf (when requested)
+  A-->>W: Generate and return PDF
 ```
+Per-question autosaves remain available during an exam; final submission sends the latest selected answers together in one request. Result PDFs are generated on demand by the PDF endpoint rather than delaying submission.
 ### 8.2 Role-protected admin action
 ```mermaid
 sequenceDiagram
@@ -268,6 +269,14 @@ sequenceDiagram
   A->>R: PUBLISH lb:updates
   R-->>A: update event
   A-->>W: SSE new Top 4
+```
+
+### 8.5 Teacher performance reward → ranking
+```text
+Teacher → POST /api/v1/teacher/rewards
+       → validate assigned course + active student enrollment
+       → insert student_rewards (points, reason, teacher, course, timestamp)
+       → after commit: recompute student's points and refresh Redis ranking
 ```
 
 ## 9. Scalability & Performance

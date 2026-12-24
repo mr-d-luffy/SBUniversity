@@ -1,12 +1,12 @@
 # database.md — SiliconBrains University Database Design
 
-> Repository snapshot: this schema description reflects the current `server/app/db/models/` and `server/app/repositories/` implementation as of 2026-11-01.
+> Repository snapshot: this schema description reflects the current `server/app/db/models/` and `server/app/repositories/` implementation as of 2026-12-24.
 
 ## 1. Technology
 - **Supabase PostgreSQL** (database name: `postgres`, schema `public`)
 - Access: **FastAPI only** (SQLAlchemy 2 async + asyncpg) using the Supabase connection string (pooler).
 - Migrations: **Alembic**.
-- The current migration head in this repository is `022_youtube_playlist_tasks`; see the [backend README](../server/README.md) for upgrade guidance.
+- The current migration head in this repository is `023_teacher_reward_points`; see the [backend README](../server/README.md) for upgrade guidance.
 - Extensions: `pgcrypto` (UUID), `citext` (case-insensitive email).
 - Conventions: UUID PKs (`gen_random_uuid()`), `timestamptz`, `created_at`/`updated_at` on all mutable tables, snake_case.
 
@@ -50,6 +50,8 @@ exam_attempts 1──1 results
 users(student) *──* courses → certificates
 courses 1──* tasks            (exams 1──0..1 tasks, for exam-type tasks)
 tasks 1──* task_completions *──1 users(student)
+courses 1──* student_rewards *──1 users(student)
+users(teacher) 1──* student_rewards (awarded_by)
 tasks 1──* task_recipients *──1 users(student)   (selected-student assignments)
 tasks 1──* task_video_progress *──1 users(student)
 tasks 1──* task_playlist_video_progress *──1 users(student)
@@ -359,6 +361,19 @@ Indexes: `(student_id, status)`, `(task_id, status)`, partial `(student_id, comp
 Constraint: `status='completed' ⇒ completed_at IS NOT NULL AND points_awarded >= 0`. Playlist video completions are unique per `(task_id, student_id, submission_video_id)`; a partial unique index allows only one completion without a video ID. Each approved playlist video awards the task's configured points.
 Rows are **never hard-deleted** — revoke instead (keeps the audit trail).
 
+### student_rewards
+```
+student_rewards
+ ├── id          uuid PK
+ ├── student_id  uuid NOT NULL → users.id ON DELETE CASCADE
+ ├── course_id   uuid NOT NULL → courses.id ON DELETE CASCADE
+ ├── awarded_by  uuid NULL → users.id ON DELETE SET NULL
+ ├── points      int NOT NULL CHECK (1..1000)
+ ├── reason      varchar(500) NOT NULL
+ └── created_at  timestamptz NOT NULL default now()
+```
+Indexes: `(student_id)`, `(course_id)`, `(student_id, course_id)`. Each row is an append-only teacher performance reward; only a teacher assigned to the course can award points to one of its active enrollees.
+
 ### task_video_progress
 ```
 task_video_progress
@@ -553,23 +568,27 @@ Permanent admin course deletion removes the course's related exams, attempts, re
 Revision `011_admin_course_management` added the course-management schema. For the current schema, use `alembic upgrade head` from `server/` as described in `server/README.md`; the legacy SQL bootstrap does not include every later revision. Reconcile a database initialized from that bootstrap before applying Alembic revisions.
 
 ## 5. Derived Data (no duplicate storage)
-- **Leaderboard (Task Points):** computed from `task_completions` and held in Redis; overall scores rebuild from DB at startup and refresh on score-changing events. Reads fall back to SQL when Redis is empty or unavailable. Exam marks are **not** used.
+- **Leaderboard points:** completed task points plus teacher rewards from `student_rewards`, held in Redis; overall scores rebuild from DB at startup and refresh on score-changing events. Reads fall back to SQL when Redis is empty or unavailable. Exam marks are **not** used.
   ```sql
-  -- Overall Top 4
-  SELECT tc.student_id,
-         SUM(tc.points_awarded) AS points,
-         COUNT(*)               AS tasks_completed,
-         MAX(tc.completed_at)   AS last_completed_at
-  FROM task_completions tc
-  JOIN users u ON u.id = tc.student_id AND u.status = 'active'
-  WHERE tc.status = 'completed'
-  GROUP BY tc.student_id
-  HAVING SUM(tc.points_awarded) > 0
-  ORDER BY points DESC, last_completed_at ASC
+  WITH point_events AS (
+    SELECT tc.student_id, tc.points_awarded AS points, 1 AS tasks_completed,
+           tc.completed_at AS earned_at, t.course_id
+    FROM task_completions tc JOIN tasks t ON t.id = tc.task_id
+    WHERE tc.status = 'completed'
+    UNION ALL
+    SELECT student_id, points, 0, created_at, course_id FROM student_rewards
+  )
+  SELECT e.student_id, SUM(e.points) AS points,
+         SUM(e.tasks_completed) AS tasks_completed, MAX(e.earned_at) AS last_earned_at
+  FROM point_events e
+  JOIN users u ON u.id = e.student_id AND u.status = 'active'
+  GROUP BY e.student_id
+  HAVING SUM(e.points) > 0
+  ORDER BY points DESC, last_earned_at ASC
   LIMIT 4;
-  -- Course scope: JOIN tasks t ON t.id = tc.task_id WHERE t.course_id = :course_id
+  -- Course scope: add WHERE e.course_id = :course_id before GROUP BY.
   ```
-  Redis score = `points + (1 − epoch_seconds(last_completed_at) / 1e10)` (tie-break: earlier wins), set absolutely via `ZADD`.
+  Redis score = `points + (1 − epoch_seconds(last_earned_at) / 1e10)` (tie-break: earlier wins), set absolutely via `ZADD`.
 - **Course progress:** `passed published exams / total published exams` per enrollment (cached in `enrollments.progress_percent` on result creation).
 - **Analytics:** aggregate queries over `results`, `exam_attempts`, `exams` (cached in Redis).
 

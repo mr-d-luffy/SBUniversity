@@ -152,18 +152,20 @@ Palette: **Bordo `#6C151E`**, **Green `#0F3D3A`**, **Cream `#F5DABF`** (+ white 
 - Don't rely on color alone for status — always add an icon/text.
 
 ## 20. Task Points & Live Ranking Rules
-Ranking is based on **Task Points** (see `PRD.md` §7.9, §7.13 and `database.md`). Exam marks never affect rank.
+Ranking is based on completed-task points plus teacher-awarded performance rewards (see `PRD.md` §7.9, §7.13 and `database.md`). Exam marks never affect rank.
 
 **DO**
 - Award points **only** inside `task_service`, in the **same DB transaction** as the completion (exam submit/pass, or teacher approval).
+- Record teacher performance rewards separately in `student_rewards`; require an assigned course and active enrollment, persist the reason, then refresh ranking after commit.
 - Rely on the completion uniqueness constraints: regular tasks have one row per `(task_id, student_id)`, while playlist tasks have one row per `(task_id, student_id, submission_video_id)`. Keep completion creation idempotent on retries and multiple exam attempts.
 - Snapshot `points_awarded` from `tasks.points` at completion time; lock `tasks.points` once any completion exists.
-- After commit, call `ranking_service.refresh_student()` — recompute total + last completion time from the DB and set the Redis score **absolutely** (`ZADD`), then publish `lb:updates`.
+- After a task completion or teacher reward commits, call `ranking_service.refresh_student()` — recompute total + last earned time from the DB and set the Redis score **absolutely** (`ZADD`), then publish `lb:updates`.
 - Auto-create an exam task when an exam is published with `task_points > 0`; archive it when the exam is closed.
 - Remove a student from the leaderboard (`ZREM`) when suspended/deleted; refresh when reactivated.
 - Use **revoke** (status change + audit log) to remove points; never delete `task_completions` rows.
 - Serve the leaderboard from Redis; fall back to the SQL in `database.md` when Redis is empty or unavailable. Rebuild overall scores from DB at startup and refresh them on score-changing events.
 - Enforce ownership: teachers create/approve tasks only for their **own courses**.
+- Keep performance rewards append-only and never accept a points amount from an untrusted client without server-side validation.
 - Keep each student's completed tasks and their linked learning resources available in that student's history even after a task is archived or course enrollment ends.
 
 **DON'T**

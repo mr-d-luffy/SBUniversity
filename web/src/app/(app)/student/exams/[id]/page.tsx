@@ -119,16 +119,6 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
     );
   }, [attemptId, resolveToken]);
 
-  const persistLatestAnswers = useCallback(async () => {
-    await Promise.allSettled(Array.from(pendingAnswerSavesRef.current));
-    const saves = await Promise.allSettled(
-      Object.entries(selectedAnswersRef.current).map(([questionId, optionId]) => saveAnswer(questionId, optionId))
-    );
-    if (saves.some((save) => save.status === "rejected")) {
-      throw new Error("One or more answers could not be saved.");
-    }
-  }, [saveAnswer]);
-
   const handleSelectOption = async (questionId: string, optionId: string) => {
     selectedAnswersRef.current = { ...selectedAnswersRef.current, [questionId]: optionId };
     setSelectedAnswers(selectedAnswersRef.current);
@@ -155,16 +145,17 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
     setIsConfirmOpen(false);
 
     try {
-      try {
-        await persistLatestAnswers();
-      } catch {
-        if (!isAuto) throw new Error("Answers could not be saved.");
-        setAutoSaveStatus("Some answers could not be saved; submitting recorded answers");
-      }
+      await Promise.allSettled(Array.from(pendingAnswerSavesRef.current));
       const token = await resolveToken();
       if (attemptId) {
         await api(`/attempts/${attemptId}/submit`, token ?? undefined, {
           method: "POST",
+          body: JSON.stringify({
+            answers: Object.entries(selectedAnswersRef.current).map(([question_id, selected_option_id]) => ({
+              question_id,
+              selected_option_id,
+            })),
+          }),
         });
       }
 
@@ -183,7 +174,7 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
     } finally {
       if (finalizationStartedRef.current) setIsSubmitting(false);
     }
-  }, [attemptId, persistLatestAnswers, resolveToken, router, toast]);
+  }, [attemptId, resolveToken, router, toast]);
 
   // Count down against the server-provided expiry, only after an attempt exists.
   useEffect(() => {
@@ -207,11 +198,16 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
     setIsSubmitting(true);
     try {
       await Promise.allSettled(Array.from(pendingAnswerSavesRef.current));
-      await persistLatestAnswers().catch(() => undefined);
       const token = await resolveToken();
       await api(`/attempts/${attemptId}/integrity-violation`, token ?? undefined, {
         method: "POST",
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({
+          reason,
+          answers: Object.entries(selectedAnswersRef.current).map(([question_id, selected_option_id]) => ({
+            question_id,
+            selected_option_id,
+          })),
+        }),
         keepalive: true,
       });
       toast("Exam auto-submitted because the exam window lost focus. Your teacher can review a re-exam request.");
@@ -221,7 +217,7 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
       setIsSubmitting(false);
       toast("We could not record the exam submission. Return to the exam and try submitting again.");
     }
-  }, [attemptId, persistLatestAnswers, resolveToken, router, toast]);
+  }, [attemptId, resolveToken, router, toast]);
 
   useEffect(() => {
     if (!attemptId || loading) return;

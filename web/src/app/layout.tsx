@@ -1,36 +1,34 @@
 import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { headers } from "next/headers";
+import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
-const metadataBaseUrl =
-  siteUrl ||
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+const siteUrl = getSiteUrl();
+const metadataBaseUrl = siteUrl ?? "http://localhost:3000";
 const siteName = "SiliconBrains University";
-const siteDescription = "SiliconBrains University brings online exams, course tasks, student progress, live rankings and verifiable academic credentials together in one learning platform.";
+const siteDescription = "Manage courses, timed online exams, assignment workflows and student progress in one learning platform for students, teachers and academic teams.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(metadataBaseUrl),
-  ...(siteUrl ? { alternates: { canonical: "/" } } : {}),
-  title: { default: "SiliconBrains University | Online Learning & Exams", template: "%s | SiliconBrains University" },
+  title: { default: "Online Learning Platform & Exams | SiliconBrains University", template: "%s | SiliconBrains University" },
   description: siteDescription,
   applicationName: siteName,
-  keywords: ["SiliconBrains University", "online learning platform", "online exams", "academic portal", "student progress", "course management", "verified academic certificates"],
+  keywords: ["SiliconBrains University", "online learning platform", "online exam management", "student progress tracking", "course management system", "academic learning portal"],
   openGraph: {
     type: "website",
     locale: "en_US",
     siteName,
-    title: "SiliconBrains University | Online Learning & Exams",
+    title: "Online Learning Platform & Exams | SiliconBrains University",
     description: siteDescription,
-    images: ["/opengraph-image"],
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "SiliconBrains University online learning and exams" }],
     ...(siteUrl ? { url: siteUrl } : {}),
   },
   twitter: {
-    card: "summary",
-    title: "SiliconBrains University | Online Learning & Exams",
+    card: "summary_large_image",
+    title: "Online Learning Platform & Exams | SiliconBrains University",
     description: siteDescription,
     images: ["/opengraph-image"],
   },
