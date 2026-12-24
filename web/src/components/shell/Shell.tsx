@@ -362,8 +362,8 @@ export function Shell({ role, name, demo, children }: { role: Role; name: string
         </header>
 
         {/* Main Content Area */}
-        <main className={clsx("mx-auto w-full px-3 py-5 sm:px-6 sm:py-8", path === "/planner" || path === "/community-chat" ? "max-w-[1440px]" : "max-w-6xl")}>
-          <div key={path} className="page-enter">
+        <main className={clsx("mx-auto w-full min-w-0 px-3 py-5 sm:px-6 sm:py-8", path === "/planner" || path === "/community-chat" ? "max-w-[1440px]" : "max-w-6xl")}>
+          <div key={path} className="page-enter min-w-0">
             {children}
           </div>
         </main>

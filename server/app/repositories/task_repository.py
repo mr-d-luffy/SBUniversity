@@ -25,25 +25,45 @@ class TaskRepository:
         self.db = db
 
     @staticmethod
-    def _point_events():
-        return union_all(
-            select(
-                TaskCompletion.student_id.label("student_id"),
-                TaskCompletion.points_awarded.label("points"),
-                literal(1).label("tasks_completed"),
-                TaskCompletion.completed_at.label("earned_at"),
-                Task.course_id.label("course_id"),
-            )
-            .join(Task, Task.id == TaskCompletion.task_id)
-            .where(TaskCompletion.status == CompletionStatus.COMPLETED),
-            select(
-                StudentReward.student_id.label("student_id"),
-                StudentReward.points.label("points"),
-                literal(0).label("tasks_completed"),
-                StudentReward.created_at.label("earned_at"),
-                StudentReward.course_id.label("course_id"),
-            ),
+    def current_month_start() -> datetime:
+        return datetime.now(timezone.utc).replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
         )
+
+    @staticmethod
+    def _point_events(
+        student_ids: Optional[List[uuid.UUID]] = None,
+        since: Optional[datetime] = None,
+    ):
+        completion_events = select(
+            TaskCompletion.student_id.label("student_id"),
+            TaskCompletion.points_awarded.label("points"),
+            literal(1).label("tasks_completed"),
+            TaskCompletion.completed_at.label("earned_at"),
+            Task.course_id.label("course_id"),
+        ).join(Task, Task.id == TaskCompletion.task_id).where(
+            TaskCompletion.status == CompletionStatus.COMPLETED
+        )
+        reward_events = select(
+            StudentReward.student_id.label("student_id"),
+            StudentReward.points.label("points"),
+            literal(0).label("tasks_completed"),
+            StudentReward.created_at.label("earned_at"),
+            StudentReward.course_id.label("course_id"),
+        )
+        if student_ids:
+            completion_events = completion_events.where(
+                TaskCompletion.student_id.in_(student_ids)
+            )
+            reward_events = reward_events.where(
+                StudentReward.student_id.in_(student_ids)
+            )
+        if since is not None:
+            completion_events = completion_events.where(
+                TaskCompletion.completed_at >= since
+            )
+            reward_events = reward_events.where(StudentReward.created_at >= since)
+        return union_all(completion_events, reward_events)
 
     async def get_by_id(self, task_id: uuid.UUID) -> Optional[Task]:
         stmt = select(Task).options(selectinload(Task.course), selectinload(Task.creator)).where(Task.id == task_id)
@@ -274,12 +294,16 @@ class TaskRepository:
         res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
-    async def get_student_points_summary(self, student_id: uuid.UUID) -> Tuple[int, int, Optional[datetime]]:
+    async def get_student_points_summary(
+        self,
+        student_id: uuid.UUID,
+        since: Optional[datetime] = None,
+    ) -> Tuple[int, int, Optional[datetime]]:
         """
         Returns (total_points, tasks_completed, last_completed_at)
         Includes teacher rewards in points but not in the task count.
         """
-        events = self._point_events().subquery("point_events")
+        events = self._point_events([student_id], since).subquery("point_events")
         stmt = select(
             func.coalesce(func.sum(events.c.points), 0),
             func.coalesce(func.sum(events.c.tasks_completed), 0),
@@ -293,8 +317,9 @@ class TaskRepository:
         self,
         student_id: uuid.UUID,
         course_id: uuid.UUID,
+        since: Optional[datetime] = None,
     ) -> Optional[Tuple[int, int, int]]:
-        all_events = self._point_events().subquery("point_events")
+        all_events = self._point_events(since=since).subquery("point_events")
         events = select(all_events).where(all_events.c.course_id == course_id).subquery(
             "course_point_events"
         )
@@ -342,12 +367,15 @@ class TaskRepository:
         return int(row.rank), int(row.points), int(row.tasks_completed)
 
     async def get_student_points_summaries(
-        self, student_ids: List[uuid.UUID]
+        self,
+        student_ids: List[uuid.UUID],
+        include_inactive: bool = False,
+        since: Optional[datetime] = None,
     ) -> dict[uuid.UUID, Tuple[str, Optional[str], int, int]]:
         if not student_ids:
             return {}
 
-        events = self._point_events().subquery("point_events")
+        events = self._point_events(student_ids, since).subquery("point_events")
         summaries = (
             select(
                 events.c.student_id,
@@ -366,20 +394,27 @@ class TaskRepository:
                 func.coalesce(summaries.c.tasks_completed, 0),
             )
             .outerjoin(summaries, summaries.c.student_id == User.id)
-            .where(User.id.in_(student_ids), User.status == "active")
+            .where(User.id.in_(student_ids))
         )
+        if not include_inactive:
+            stmt = stmt.where(User.status == "active")
         rows = (await self.db.execute(stmt)).all()
         return {
             student_id: (name, avatar, int(points), int(tasks_completed))
             for student_id, name, avatar, points, tasks_completed in rows
         }
 
-    async def get_top_students_sql(self, course_id: Optional[uuid.UUID] = None, limit: int = 4) -> List[Tuple[uuid.UUID, str, Optional[str], int, int, datetime]]:
+    async def get_top_students_sql(
+        self,
+        course_id: Optional[uuid.UUID] = None,
+        limit: int = 4,
+        since: Optional[datetime] = None,
+    ) -> List[Tuple[uuid.UUID, str, Optional[str], int, int, datetime]]:
         """
         Database fallback for leaderboard:
         Returns list of (student_id, name, avatar_url, points, tasks_completed, last_completed_at)
         """
-        events = self._point_events().subquery("point_events")
+        events = self._point_events(since=since).subquery("point_events")
         stmt = (
             select(
                 events.c.student_id,

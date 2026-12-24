@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import logger
+from app.db.models.audit import AuditLog
 from app.db.models.course import Course, Enrollment, EnrollmentStatus
 from app.db.models.task import (
     CompletionStatus,
@@ -297,6 +298,51 @@ class TaskService:
 
         task.status = TaskStatus.ARCHIVED
         return await self.task_repo.update(task)
+
+    async def delete_task(self, task_id: uuid.UUID, user: User) -> None:
+        task = await self.task_repo.get_by_id(task_id)
+        if not task:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        if task.type == TaskType.EXAM:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Exam tasks must be deleted through exam management.",
+            )
+        if user.role == UserRole.TEACHER and task.created_by != user.id:
+            if not await self.course_repo.is_teacher_assigned(task.course_id, user.id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Cannot delete tasks from another teacher's course.",
+                )
+        if await self.task_repo.count_task_completions(task.id) > 0:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Tasks with student submissions cannot be deleted. Archive this task instead.",
+            )
+
+        title = task.title
+        await self.db.execute(delete(TaskRecipient).where(TaskRecipient.task_id == task.id))
+        await self.db.execute(delete(TaskVideoProgress).where(TaskVideoProgress.task_id == task.id))
+        await self.db.execute(
+            delete(TaskPlaylistVideoProgress).where(
+                TaskPlaylistVideoProgress.task_id == task.id
+            )
+        )
+        await self.db.delete(task)
+        self.db.add(
+            AuditLog(
+                actor_id=user.id,
+                action="task.deleted",
+                entity_type="task",
+                entity_id=str(task.id),
+                metadata_={"title": title},
+            )
+        )
+        try:
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
 
     async def submit_assignment(
         self,

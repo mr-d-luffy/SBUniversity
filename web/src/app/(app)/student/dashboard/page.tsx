@@ -175,7 +175,7 @@ export default function StudentDashboard() {
       )}
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-4">
         <StatCard
           value={`${totalPoints} pts`}
           label="Total Task Points"

@@ -92,7 +92,7 @@ export default function AdminProgressPage() {
     <div className="space-y-6">
       <PageHeader
         title="Student Academic Progress"
-        subtitle="Live registry of student course completion percentages, task points, and active rankings."
+        subtitle="Course completion, lifetime task points, and current-month leaderboard ranks."
         action={
           <span className="flex items-center gap-2 text-sm text-ink-muted">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-success" />
@@ -102,9 +102,9 @@ export default function AdminProgressPage() {
       />
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-4">
         <StatCard value={total} label="Enrolled Students" hint="Active platform learners" />
-        <StatCard value={totalPoints} label="Total Task Points" hint="Awarded from tasks/exams" />
+        <StatCard value={totalPoints} label="Lifetime Task Points" hint="All-time task/exam awards" />
         <StatCard value={totalTasks} label="Tasks Completed" hint="Across all departments" />
         <StatCard value="100%" label="Registry Accuracy" hint="Real-time SQL sync" />
       </div>
@@ -152,7 +152,7 @@ export default function AdminProgressPage() {
                     <span className="rounded-md bg-cream-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-green-900 sm:text-xs">
                       {r.student_code}
                     </span>
-                    {r.rank ? <Badge tone="success">Rank #{r.rank}</Badge> : <Badge tone="neutral">Unranked</Badge>}
+                    {r.rank ? <Badge tone="success">Monthly rank #{r.rank}</Badge> : <Badge tone="neutral">Unranked this month</Badge>}
                   </div>
                   <p className="mt-1 truncate text-xs text-ink-muted">{r.email}</p>
                 </div>

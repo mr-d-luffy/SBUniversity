@@ -341,6 +341,15 @@ async def archive_task(
     return t_resp
 
 
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    task_id: uuid.UUID,
+    current_user: User = Depends(require_role([UserRole.TEACHER, UserRole.ADMIN])),
+    db: AsyncSession = Depends(get_db),
+):
+    await TaskService(db).delete_task(task_id, current_user)
+
+
 @router.post("/{task_id}/complete")
 async def submit_assignment_task(
     task_id: uuid.UUID,

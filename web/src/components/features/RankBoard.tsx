@@ -213,7 +213,7 @@ export function RankBoard({
       <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-cream-300 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Filter size={16} className="text-green-700" />
-          <span className="text-xs font-semibold text-green-900">Leaderboard Scope:</span>
+          <span className="text-xs font-semibold text-green-900">Monthly Leaderboard:</span>
           <select
             value={selectedCourseId}
             onChange={(e) => setSelectedCourseId(e.target.value)}
@@ -254,7 +254,7 @@ export function RankBoard({
           <Trophy className="mx-auto h-12 w-12 text-cream-400" />
           <h3 className="mt-3 font-heading text-lg font-bold text-green-900">Leaderboard Initializing</h3>
           <p className="mt-1 text-sm text-ink-muted">
-            Complete active tasks and examinations to earn Task Points and rank on the live university podium!
+            Complete active tasks and examinations this month to earn points and rank on the live university podium!
           </p>
         </div>
       ) : (
@@ -356,7 +356,7 @@ export function RankBoard({
             </span>
             <div className="min-w-0">
               <p className="text-xs uppercase tracking-wider text-cream-300 font-semibold">
-                Your Current University Ranking Standing
+                Your Current Monthly Ranking
               </p>
               <p className="break-words font-heading text-lg font-bold text-cream-50">
                 {user?.fullName ?? "You"} (Student)
@@ -429,13 +429,13 @@ export function RankBoard({
 
       <div className="hidden overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm md:block">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Comprehensive University Task Points Leaderboard</caption>
+          <caption className="sr-only">Monthly University Task Points Leaderboard</caption>
           <thead className="bg-cream-100 text-xs font-semibold uppercase text-green-900">
             <tr>
               <th className="px-5 py-3.5">Rank</th>
               <th className="px-5 py-3.5">Student Name</th>
               <th className="px-5 py-3.5">Tasks Done</th>
-              <th className="px-5 py-3.5 text-right">Total Task Points</th>
+              <th className="px-5 py-3.5 text-right">Monthly Task Points</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-cream-300">

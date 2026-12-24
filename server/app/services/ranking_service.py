@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -14,6 +15,11 @@ from app.schemas.ranking import LeaderboardResponse, MyRankResponse, RankedStude
 
 REDIS_KEY_LB_OVERALL = "lb:overall"
 REDIS_CHANNEL_LB_UPDATES = "lb:updates"
+
+
+def get_overall_leaderboard_key() -> str:
+    month = TaskRepository.current_month_start().strftime("%Y-%m")
+    return f"{REDIS_KEY_LB_OVERALL}:{month}"
 
 
 def compute_leaderboard_score(points: int, last_completed_at: Optional[datetime]) -> float:
@@ -45,17 +51,22 @@ class RankingService:
 
         # If user is not active, remove from leaderboard
         if not user or user.status != UserStatus.ACTIVE:
-            await redis.zrem(REDIS_KEY_LB_OVERALL, str(student_id))
+            await redis.zrem(get_overall_leaderboard_key(), str(student_id))
             await redis.publish(REDIS_CHANNEL_LB_UPDATES, json.dumps({"action": "remove", "student_id": str(student_id)}))
             return
 
-        total_points, tasks_completed, last_completed_at = await self.task_repo.get_student_points_summary(student_id)
+        total_points, tasks_completed, last_completed_at = (
+            await self.task_repo.get_student_points_summary(
+                student_id, since=self.task_repo.current_month_start()
+            )
+        )
+        leaderboard_key = get_overall_leaderboard_key()
 
         if total_points <= 0:
-            await redis.zrem(REDIS_KEY_LB_OVERALL, str(student_id))
+            await redis.zrem(leaderboard_key, str(student_id))
         else:
             score = compute_leaderboard_score(total_points, last_completed_at)
-            await redis.zadd(REDIS_KEY_LB_OVERALL, {str(student_id): score})
+            await redis.zadd(leaderboard_key, {str(student_id): score})
 
         # Broadcast update for live SSE listeners
         payload = {
@@ -74,10 +85,12 @@ class RankingService:
         course_id: Optional[uuid.UUID] = None,
         limit: int = 4,
     ) -> LeaderboardResponse:
+        month_start = self.task_repo.current_month_start()
         if scope == "course" and course_id:
             db_top = await self.task_repo.get_top_students_sql(
                 course_id=course_id,
                 limit=limit,
+                since=month_start,
             )
             items = [
                 RankedStudentItem(
@@ -105,7 +118,7 @@ class RankingService:
             )
 
         redis = await get_redis_client()
-        key = REDIS_KEY_LB_OVERALL
+        key = get_overall_leaderboard_key()
 
         # Fetch top members from Redis
         try:
@@ -126,7 +139,9 @@ class RankingService:
                         "Skipping invalid student ID in leaderboard: %s", m_id
                     )
 
-            summaries = await self.task_repo.get_student_points_summaries(member_ids)
+            summaries = await self.task_repo.get_student_points_summaries(
+                member_ids, since=month_start
+            )
             for rank_idx, m_id in enumerate(top_member_ids, start=1):
                 try:
                     student_id = uuid.UUID(str(m_id))
@@ -150,7 +165,7 @@ class RankingService:
         # If Redis was empty or cold, fall back to SQL and seed Redis
         if not items:
             db_top = await self.task_repo.get_top_students_sql(
-                course_id=course_id, limit=limit
+                course_id=course_id, limit=limit, since=month_start
             )
             redis_scores = {}
             for rank_idx, (s_id, name, avatar, pts, cnt, last_comp) in enumerate(db_top, start=1):
@@ -186,7 +201,9 @@ class RankingService:
     ) -> MyRankResponse:
         if scope == "course" and course_id:
             ranking = await self.task_repo.get_student_ranking_summary(
-                student_id, course_id
+                student_id,
+                course_id,
+                since=self.task_repo.current_month_start(),
             )
             if ranking is None:
                 return MyRankResponse(
@@ -204,9 +221,11 @@ class RankingService:
             )
 
         redis = await get_redis_client()
-        key = REDIS_KEY_LB_OVERALL if scope == "overall" or not course_id else f"lb:course:{course_id}"
+        key = get_overall_leaderboard_key() if scope == "overall" or not course_id else f"lb:course:{course_id}"
 
-        total_pts, tasks_cnt, _ = await self.task_repo.get_student_points_summary(student_id)
+        total_pts, tasks_cnt, _ = await self.task_repo.get_student_points_summary(
+            student_id, since=self.task_repo.current_month_start()
+        )
         if total_pts <= 0:
             return MyRankResponse(student_id=student_id, rank=None, points=0, tasks_completed=0)
 
@@ -225,15 +244,50 @@ class RankingService:
             tasks_completed=tasks_cnt,
         )
 
-    async def rebuild_all_scores(self) -> int:
-        """Cold-start rebuild or nightly reconciliation of Redis leaderboard."""
-        db_top = await self.task_repo.get_top_students_sql(limit=5000)
+    async def get_student_ranks(
+        self, student_ids: List[uuid.UUID]
+    ) -> dict[uuid.UUID, Optional[int]]:
+        if not student_ids:
+            return {}
+
         redis = await get_redis_client()
+        key = get_overall_leaderboard_key()
+        try:
+            pipeline_factory = getattr(redis, "pipeline", None)
+            if pipeline_factory is None:
+                ranks = await asyncio.gather(
+                    *(
+                        redis.zrevrank(key, str(student_id))
+                        for student_id in student_ids
+                    )
+                )
+            else:
+                pipeline = pipeline_factory(transaction=False)
+                for student_id in student_ids:
+                    pipeline.zrevrank(key, str(student_id))
+                ranks = await pipeline.execute()
+        except Exception as exc:
+            logger.warning("Redis student-rank batch lookup failed: %s", exc)
+            ranks = [None] * len(student_ids)
+
+        return {
+            student_id: rank + 1 if rank is not None else None
+            for student_id, rank in zip(student_ids, ranks)
+        }
+
+    async def rebuild_all_scores(self) -> int:
+        """Rebuild the current calendar month's overall leaderboard."""
+        key = get_overall_leaderboard_key()
+        db_top = await self.task_repo.get_top_students_sql(
+            limit=5000, since=self.task_repo.current_month_start()
+        )
+        redis = await get_redis_client()
+        await redis.delete(key)
         redis_scores = {}
         for s_id, _, _, pts, _, last_comp in db_top:
             redis_scores[str(s_id)] = compute_leaderboard_score(int(pts), last_comp)
         if redis_scores:
-            await redis.zadd(REDIS_KEY_LB_OVERALL, redis_scores)
+            await redis.zadd(key, redis_scores)
         count = len(redis_scores)
         logger.info("Rebuilt Redis leaderboard for %d students", count)
         return count

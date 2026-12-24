@@ -100,7 +100,7 @@ export default function StudentResultsPage() {
       />
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-4">
         <StatCard value={totalExams} label="Exams Taken" />
         <StatCard value={passedExams} label="Exams Passed" hint={`${passRate}% pass record`} />
         <StatCard value={`${avgPercentage}%`} label="Average Score" />

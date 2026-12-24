@@ -140,7 +140,7 @@ export default function AdminSecurityPage() {
 
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-4">
         {stats.map(({ label, value, icon: Icon, detail, tint }, index) => <section key={label} className="security-card-in rounded-2xl border border-cream-300 bg-white p-4 shadow-sm sm:p-5" style={{ animationDelay: `${index * 75}ms` }}>
           <div className="flex items-center justify-between"><span className="text-xs font-medium text-ink-muted sm:text-sm">{label}</span><span className={`grid h-9 w-9 place-items-center rounded-xl ${tint}`}><Icon size={17} /></span></div>
           <p className="mt-3 font-heading text-2xl font-bold text-green-950 sm:text-3xl">{value}</p>

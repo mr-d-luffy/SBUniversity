@@ -118,7 +118,7 @@ export default function TeacherExamsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-3">
         <StatCard value={exams.length} label="Total Managed Exams" />
         <StatCard value={publishedCount} label="Published Exams" />
         <StatCard value={draftCount} label="Draft Exams" />

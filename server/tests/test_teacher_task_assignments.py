@@ -5,6 +5,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
+    CompletionStatus,
     Course,
     CourseKeyRequest,
     CourseKeyRequestStatus,
@@ -12,12 +13,88 @@ from app.db.models import (
     CourseUnlock,
     Enrollment,
     EnrollmentStatus,
+    TaskCompletion,
     TaskPlaylistVideoProgress,
     TaskVideoProgress,
     User,
     UserRole,
     UserStatus,
 )
+
+
+@pytest.mark.asyncio
+async def test_teacher_can_delete_unsubmitted_assignment_but_not_submitted_task(
+    client: AsyncClient,
+    db_session: AsyncSession,
+):
+    course = Course(
+        code="DELETE-101",
+        title="Task deletion",
+        teacher_id=db_session.test_teacher.id,
+        is_published=True,
+    )
+    db_session.add(course)
+    await db_session.flush()
+    db_session.add(
+        CourseTeacher(
+            course_id=course.id,
+            teacher_id=db_session.test_teacher.id,
+        )
+    )
+    await db_session.commit()
+    teacher_headers = {"Authorization": "Bearer dev-token-teacher-u_teacher"}
+
+    created = await client.post(
+        "/tasks",
+        json={"course_id": str(course.id), "title": "Removable task", "points": 5},
+        headers=teacher_headers,
+    )
+    assert created.status_code == 200, created.text
+    task_id = created.json()["id"]
+
+    other_teacher = User(
+        clerk_user_id="u_other_task_teacher",
+        email="other.task.teacher@sbuniversity.edu",
+        full_name="Other Task Teacher",
+        role=UserRole.TEACHER,
+        status=UserStatus.ACTIVE,
+    )
+    db_session.add(other_teacher)
+    await db_session.commit()
+    denied = await client.delete(
+        f"/tasks/{task_id}",
+        headers={"Authorization": "Bearer dev-token-teacher-u_other_task_teacher"},
+    )
+    assert denied.status_code == 403
+
+    deleted = await client.delete(f"/tasks/{task_id}", headers=teacher_headers)
+    assert deleted.status_code == 204
+    missing = await client.get(f"/tasks/{task_id}", headers=teacher_headers)
+    assert missing.status_code == 404
+
+    submitted = await client.post(
+        "/tasks",
+        json={"course_id": str(course.id), "title": "Submitted task", "points": 5},
+        headers=teacher_headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+    submitted_task_id = uuid.UUID(submitted.json()["id"])
+    db_session.add(
+        TaskCompletion(
+            task_id=submitted_task_id,
+            student_id=db_session.test_student1.id,
+            status=CompletionStatus.PENDING_REVIEW,
+            points_awarded=0,
+        )
+    )
+    await db_session.commit()
+
+    blocked = await client.delete(
+        f"/tasks/{submitted_task_id}",
+        headers=teacher_headers,
+    )
+    assert blocked.status_code == 409
+    assert "Archive this task instead" in blocked.json()["error"]["message"]
 
 
 @pytest.mark.asyncio

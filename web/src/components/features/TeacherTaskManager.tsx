@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/nextjs";
-import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Loader2, Pencil, RefreshCw, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Loader2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -53,6 +53,8 @@ export function TeacherTaskManager() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [editing, setEditing] = useState<TeacherTask | null>(null);
+  const [deletingTask, setDeletingTask] = useState<TeacherTask | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [dueAt, setDueAt] = useState("");
@@ -176,6 +178,22 @@ export function TeacherTaskManager() {
     }
   };
 
+  const deleteTask = async (task: TeacherTask) => {
+    setDeleting(true);
+    try {
+      const token = await resolveToken();
+      await api(`/tasks/${task.id}`, token ?? undefined, { method: "DELETE" });
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+      if (editing?.id === task.id) setEditing(null);
+      setDeletingTask(null);
+      toast(`Deleted “${task.title}”.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete this task.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const groups = Object.values(tasks.reduce<Record<string, { id: string; title: string; tasks: TeacherTask[] }>>((result, task) => {
     const id = task.course_id || "unassigned";
     if (!result[id]) result[id] = { id, title: task.course_title || "Other Tasks", tasks: [] };
@@ -225,7 +243,7 @@ export function TeacherTaskManager() {
               </div>
               {!collapsedCourses[group.id] && <div id={`course-tasks-${group.id}`} className="grid gap-3 md:grid-cols-2">
                 {group.tasks.map((task) => (
-                  <Card key={task.id} className="flex min-w-0 items-start justify-between gap-3 p-4">
+                  <Card key={task.id} className="flex min-w-0 flex-col items-stretch justify-between gap-3 p-4 sm:flex-row sm:items-start">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h4 className="break-words font-semibold text-green-900">{task.title}</h4>
@@ -238,9 +256,16 @@ export function TeacherTaskManager() {
                         {task.type === "assignment" && <span>{task.assignment_scope === "selected_students" ? `${task.target_student_ids?.length ?? 0} selected students` : "All course students"}</span>}
                       </div>
                     </div>
-                    <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={() => openEditor(task)}>
-                      <Pencil size={14} /> Edit
-                    </Button>
+                    <div className="flex gap-2 sm:shrink-0">
+                      <Button type="button" variant="secondary" size="sm" className="min-h-10 flex-1 justify-center sm:flex-initial" onClick={() => openEditor(task)}>
+                        <Pencil size={14} /> Edit
+                      </Button>
+                      {task.type === "assignment" && (
+                        <Button type="button" variant="danger" size="sm" className="min-h-10 flex-1 justify-center sm:flex-initial" onClick={() => setDeletingTask(task)}>
+                          <Trash2 size={14} /> Delete
+                        </Button>
+                      )}
+                    </div>
                   </Card>
                 ))}
               </div>}
@@ -334,6 +359,31 @@ export function TeacherTaskManager() {
             </form>
           </div>
         </div>, document.body
+      )}
+      {deletingTask && createPortal(
+        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto p-3 sm:p-4">
+          <button
+            type="button"
+            aria-label="Cancel task deletion"
+            className="absolute inset-0 bg-green-900/50 backdrop-blur-sm"
+            onClick={() => setDeletingTask(null)}
+            disabled={deleting}
+          />
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-task-title" className="relative my-auto w-full max-w-md rounded-2xl border border-cream-300 bg-white p-5 shadow-2xl">
+            <h3 id="delete-task-title" className="font-heading text-lg font-bold text-danger">Delete this task?</h3>
+            <p className="mt-2 break-words text-sm text-ink-muted">
+              Permanently delete <strong>{deletingTask.title}</strong>? Tasks with student submissions cannot be deleted; archive those instead.
+            </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="secondary" size="sm" className="min-h-11 justify-center" onClick={() => setDeletingTask(null)} disabled={deleting}>Cancel</Button>
+              <Button type="button" variant="danger" size="sm" className="min-h-11 justify-center" onClick={() => void deleteTask(deletingTask)} disabled={deleting}>
+                {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                Delete task
+              </Button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </section>
   );

@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from app.core.deps import get_current_user, require_role
 from app.db.models.course import Course, Enrollment
 from app.db.models.exam import Exam
+from app.repositories.task_repository import TaskRepository
 from app.db.models.task import (
     CompletionStatus,
     Task,
@@ -19,6 +20,7 @@ from app.db.models.user import StudentProfile, User, UserRole
 from app.db.session import get_db
 from app.schemas.certificate import CertificateResponse, RevokeCertificateRequest
 from app.services.certificate_service import CertificateService
+from app.services.ranking_service import RankingService
 from app.services.task_service import TaskService
 
 router = APIRouter(prefix="/progress", tags=["Admin Progress"], dependencies=[Depends(require_role(UserRole.ADMIN))])
@@ -107,10 +109,19 @@ async def get_students_progress(
             for student_id, course_id, total_count, completed_count in progress_rows
         }
 
+    student_point_summaries = await TaskRepository(db).get_student_points_summaries(
+        student_ids, include_inactive=True
+    )
+    rank_student_ids = [
+        student.id
+        for student in students
+        if (summary := student_point_summaries.get(student.id)) and summary[2] > 0
+    ]
+    student_ranks = await RankingService(db).get_student_ranks(rank_student_ids)
+
     items = []
-    task_service = TaskService(db)
     for s in students:
-        pts = await task_service.get_student_points(s.id)
+        points_summary = student_point_summaries.get(s.id)
         courses_data = []
         for enrollment in s.enrollments:
             completed_count, total_count = task_progress.get(
@@ -136,9 +147,9 @@ async def get_students_progress(
             "name": s.full_name,
             "email": s.email,
             "student_code": s.student_profile.student_code if s.student_profile else "SBU-0000",
-            "total_points": pts.total_points,
-            "tasks_completed": pts.tasks_completed,
-            "rank": pts.rank,
+            "total_points": points_summary[2] if points_summary else 0,
+            "tasks_completed": points_summary[3] if points_summary else 0,
+            "rank": student_ranks.get(s.id),
             "courses": courses_data,
         })
 
