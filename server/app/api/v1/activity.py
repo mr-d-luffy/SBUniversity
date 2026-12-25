@@ -21,7 +21,8 @@ router = APIRouter(
 
 class TimeHeartbeat(BaseModel):
     activity_date: date
-    seconds: int = Field(ge=1, le=60)
+    seconds: int = Field(ge=0, le=60)
+    presence: bool = True
 
 
 def current_streak(rows: list[UserActivityDay], today: date) -> tuple[int, date | None]:
@@ -80,17 +81,6 @@ async def get_activity(
     return await load_activity(db, current_user.id, today or date.today(), days)
 
 
-@router.post("/presence", status_code=status.HTTP_204_NO_CONTENT)
-async def record_presence(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    if current_user.role != UserRole.STUDENT:
-        raise HTTPException(status_code=403, detail="Student account required")
-    current_user.last_seen_at = datetime.now(timezone.utc)
-    await db.commit()
-
-
 @router.post("/time", status_code=status.HTTP_204_NO_CONTENT)
 async def record_time(
     payload: TimeHeartbeat,
@@ -99,6 +89,13 @@ async def record_time(
 ):
     if payload.activity_date > date.today() + timedelta(days=1) or payload.activity_date < date.today() - timedelta(days=1):
         raise HTTPException(status_code=422, detail="Activity date is outside the allowed local date range.")
+
+    if current_user.role == UserRole.STUDENT and payload.presence:
+        current_user.last_seen_at = datetime.now(timezone.utc)
+
+    if payload.seconds == 0:
+        await db.commit()
+        return
 
     values = {
         "user_id": current_user.id,

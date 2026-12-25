@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { api, getDevAuthToken } from "@/lib/api";
 
@@ -33,6 +33,7 @@ export function ActivityDataProvider({ role, children }: { role: Role; children:
   const { getToken } = useAuth();
   const [activity, setActivity] = useState<ActivityData | null>(null);
   const [error, setError] = useState("");
+  const refreshing = useRef(false);
 
   const authToken = useCallback(async () => {
     let token = await getToken();
@@ -43,6 +44,8 @@ export function ActivityDataProvider({ role, children }: { role: Role; children:
   }, [getToken, role]);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     try {
       const today = formatDate(new Date());
       const result = await api<ActivityData>(`/activity?days=30&today=${today}`, await authToken());
@@ -50,6 +53,8 @@ export function ActivityDataProvider({ role, children }: { role: Role; children:
       setError("");
     } catch {
       setError("Activity data is temporarily unavailable.");
+    } finally {
+      refreshing.current = false;
     }
   }, [authToken]);
 
@@ -67,7 +72,7 @@ export function ActivityDataProvider({ role, children }: { role: Role; children:
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 30_000);
+    }, 60_000);
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") void refresh();
     };

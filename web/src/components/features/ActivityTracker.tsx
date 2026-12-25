@@ -36,42 +36,6 @@ export default function ActivityTracker({ role }: { role: Role }) {
   }, [getToken, pathname, role]);
 
   useEffect(() => {
-    if (role !== "student") return;
-
-    let active = true;
-    let sending = false;
-    const sendPresence = async () => {
-      if (!active || sending || document.visibilityState !== "visible") return;
-      sending = true;
-      try {
-        let token = await getToken();
-        if (!token && (process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.NODE_ENV === "development")) {
-          token = getDevAuthToken("student");
-        }
-        await api<void>("/activity/presence", token ?? undefined, { method: "POST" });
-      } catch (error) {
-        console.error("Failed to record student presence:", error);
-      } finally {
-        sending = false;
-      }
-    };
-
-    void sendPresence();
-    const interval = window.setInterval(() => {
-      void sendPresence();
-    }, 30_000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") void sendPresence();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [getToken, role]);
-
-  useEffect(() => {
     if (role === "admin") return;
 
     let lastMark = Date.now();
@@ -79,8 +43,8 @@ export default function ActivityTracker({ role }: { role: Role }) {
     let pendingMs = 0;
     let sending = false;
 
-    const sendPending = async () => {
-      if (sending || pendingMs < 1000) return;
+    const sendHeartbeat = async (recordPresence: boolean) => {
+      if (sending || (pendingMs < 1000 && !(role === "student" && recordPresence))) return;
       const seconds = Math.min(60, Math.floor(pendingMs / 1000));
       const amountMs = seconds * 1000;
       const activityDate = localDate(new Date());
@@ -92,30 +56,41 @@ export default function ActivityTracker({ role }: { role: Role }) {
         }
         await api<void>("/activity/time", token ?? undefined, {
           method: "POST",
-          body: JSON.stringify({ activity_date: activityDate, seconds }),
+          body: JSON.stringify({
+            activity_date: activityDate,
+            seconds,
+            presence: recordPresence,
+          }),
         });
-        pendingMs = Math.max(0, pendingMs - amountMs);
+        if (amountMs > 0) pendingMs = Math.max(0, pendingMs - amountMs);
       } catch {
-        // Keep the elapsed time queued and retry on the next foreground heartbeat.
+        // Keep elapsed time queued and retry on the next heartbeat.
       } finally {
         sending = false;
       }
     };
 
-    const tick = () => {
+    const tick = (recordPresence = document.visibilityState === "visible") => {
       const current = Date.now();
       if (wasVisible) pendingMs += Math.max(0, Math.min(current - lastMark, 60_000));
       wasVisible = document.visibilityState === "visible";
       lastMark = current;
-      if (pendingMs >= 30_000 || !wasVisible) void sendPending();
+      if (
+        pendingMs >= 30_000 ||
+        (!recordPresence && pendingMs >= 1000) ||
+        (role === "student" && recordPresence)
+      ) {
+        void sendHeartbeat(recordPresence);
+      }
     };
 
-    const interval = window.setInterval(tick, 30_000);
-    document.addEventListener("visibilitychange", tick);
+    const interval = window.setInterval(() => tick(), 30_000);
+    const onVisibilityChange = () => tick();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      tick();
+      tick(false);
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", tick);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [getToken, role]);
 

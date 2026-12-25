@@ -1,16 +1,18 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.db.models.activity import UserActivityDay
 from app.db.models.course import Course, Enrollment
 
 
 @pytest.mark.asyncio
 async def test_student_presence_heartbeat_updates_last_seen(client: AsyncClient, db_session):
     response = await client.post(
-        "/activity/presence",
+        "/activity/time",
+        json={"activity_date": date.today().isoformat(), "seconds": 0},
         headers={"Authorization": "Bearer dev-token-student-u_student1"},
     )
 
@@ -33,13 +35,58 @@ async def test_student_presence_heartbeat_updates_last_seen(client: AsyncClient,
 
 
 @pytest.mark.asyncio
-async def test_presence_heartbeat_rejects_non_student(client: AsyncClient):
+async def test_zero_time_heartbeat_does_not_create_activity_row(client: AsyncClient, db_session):
     response = await client.post(
-        "/activity/presence",
+        "/activity/time",
+        json={"activity_date": date.today().isoformat(), "seconds": 0},
+        headers={"Authorization": "Bearer dev-token-student-u_student1"},
+    )
+
+    assert response.status_code == 204
+    row = await db_session.get(UserActivityDay, (db_session.test_student1.id, date.today()))
+    assert row is None
+
+
+@pytest.mark.asyncio
+async def test_student_activity_heartbeat_records_time_and_presence(client: AsyncClient, db_session):
+    response = await client.post(
+        "/activity/time",
+        json={"activity_date": date.today().isoformat(), "seconds": 30},
+        headers={"Authorization": "Bearer dev-token-student-u_student1"},
+    )
+
+    assert response.status_code == 204
+    row = await db_session.get(UserActivityDay, (db_session.test_student1.id, date.today()))
+    assert row is not None
+    assert row.active_seconds == 30
+    assert db_session.test_student1.last_seen_at is not None
+
+
+@pytest.mark.asyncio
+async def test_time_flush_does_not_refresh_presence_when_tab_hides(client: AsyncClient, db_session):
+    response = await client.post(
+        "/activity/time",
+        json={"activity_date": date.today().isoformat(), "seconds": 2, "presence": False},
+        headers={"Authorization": "Bearer dev-token-student-u_student1"},
+    )
+
+    assert response.status_code == 204
+    row = await db_session.get(UserActivityDay, (db_session.test_student1.id, date.today()))
+    assert row is not None
+    assert row.active_seconds == 2
+    assert db_session.test_student1.last_seen_at is None
+
+
+@pytest.mark.asyncio
+async def test_teacher_activity_heartbeat_does_not_set_student_presence(client: AsyncClient, db_session):
+    response = await client.post(
+        "/activity/time",
+        json={"activity_date": date.today().isoformat(), "seconds": 30},
         headers={"Authorization": "Bearer dev-token-teacher-u_teacher"},
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 204
+    assert db_session.test_teacher.last_seen_at is None
 
 
 @pytest.mark.asyncio
