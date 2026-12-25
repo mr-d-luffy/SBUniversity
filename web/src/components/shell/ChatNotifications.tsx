@@ -24,6 +24,11 @@ interface CourseKeyRequest {
 
 type ReadTimestamps = Record<string, string>;
 
+type WindowWithWebkitAudio = Window &
+  typeof globalThis & {
+    webkitAudioContext?: typeof AudioContext;
+  };
+
 function parseReadTimestamps(value: unknown): ReadTimestamps {
   if (
     value === null ||
@@ -56,7 +61,45 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
   const requestingRef = useRef(false);
   const keyRefreshVersionRef = useRef(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const notificationCountRef = useRef<number | null>(null);
   const storageKey = `sbu-chat-notification-read:${userId ?? role}`;
+
+  const unlockNotificationSound = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const AudioContextConstructor =
+      window.AudioContext ??
+      (window as WindowWithWebkitAudio).webkitAudioContext;
+    if (!AudioContextConstructor) return;
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContextConstructor();
+    }
+    if (audioContextRef.current.state === "suspended") {
+      void audioContextRef.current.resume();
+    }
+  }, []);
+
+  const playNotificationSound = useCallback(() => {
+    unlockNotificationSound();
+    const context = audioContextRef.current;
+    if (!context || context.state !== "running") return;
+
+    const now = context.currentTime;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    gain.connect(context.destination);
+
+    [659.25, 830.61].forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, now + index * 0.09);
+      oscillator.connect(gain);
+      oscillator.start(now + index * 0.09);
+      oscillator.stop(now + 0.28);
+    });
+  }, [unlockNotificationSound]);
 
   const refresh = useCallback(async () => {
     if (requestingRef.current) return;
@@ -108,8 +151,29 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
         );
         window.localStorage.setItem(storageKey, JSON.stringify(savedReads));
       }
+      const visibleConversations = data.filter(
+        (conversation) => !conversation.last_message_is_mine,
+      );
+      const unreadCount = visibleConversations.filter((conversation) =>
+        isUnread(conversation, savedReads),
+      ).length;
+      const approvedKeyCount = keyRequests.filter(
+        (request) =>
+          request.status === "approved" &&
+          typeof request.access_key === "string" &&
+          request.access_key.length > 0,
+      ).length;
+      const nextNotificationCount = unreadCount + approvedKeyCount;
+      const previousNotificationCount = notificationCountRef.current;
+      if (
+        previousNotificationCount !== null &&
+        nextNotificationCount > previousNotificationCount
+      ) {
+        playNotificationSound();
+      }
+      notificationCountRef.current = nextNotificationCount;
       setReadTimestamps(savedReads);
-      setConversations(data.filter((conversation) => !conversation.last_message_is_mine));
+      setConversations(visibleConversations);
       if (keyRefreshVersion === keyRefreshVersionRef.current) {
         setCourseKeyRequests(keyRequests);
       }
@@ -124,7 +188,7 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
     } finally {
       requestingRef.current = false;
     }
-  }, [getToken, role, storageKey]);
+  }, [getToken, playNotificationSound, role, storageKey]);
 
   useEffect(() => {
     void refresh();
@@ -139,7 +203,7 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [refresh]);
+  }, [refresh, role]);
 
   useEffect(() => {
     if (role !== "student") return;
@@ -147,6 +211,10 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
       const courseId = (event as CustomEvent<{ courseId?: string }>).detail?.courseId;
       if (courseId) {
         keyRefreshVersionRef.current += 1;
+        notificationCountRef.current = Math.max(
+          0,
+          (notificationCountRef.current ?? 0) - 1,
+        );
         setCourseKeyRequests((current) =>
           current.filter(
             (request) =>
@@ -200,6 +268,7 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(nextReads));
       setReadTimestamps(nextReads);
+      notificationCountRef.current = approvedCourseKeys.length;
       setError(null);
     } catch (storageError) {
       setError(
@@ -215,6 +284,10 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(nextReads));
       setReadTimestamps(nextReads);
+      notificationCountRef.current =
+        unreadConversations.filter(
+          (item) => item.id !== conversation.id,
+        ).length + approvedCourseKeys.length;
     } catch (storageError) {
       setError(
         storageError instanceof Error
@@ -230,6 +303,7 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
       <button
         type="button"
         onClick={() => {
+          unlockNotificationSound();
           setOpen((value) => !value);
           void refresh();
         }}
