@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -10,8 +10,10 @@ from app.db.models import (
     CourseUnlock,
     Enrollment,
     EnrollmentStatus,
+    UserActivityDay,
 )
 from app.db.models.task import CompletionStatus, Task, TaskCompletion, TaskType, TaskVerification
+from app.repositories.task_repository import TaskRepository
 
 
 @pytest.mark.asyncio
@@ -85,6 +87,22 @@ async def test_assignment_task_points_and_ranking_flow(client: AsyncClient, db_s
     assert resp.json()["points_awarded"] == 60
 
     # 5. Check Live Ranking endpoint
+    month_start = TaskRepository.current_month_start().date()
+    db_session.add_all(
+        [
+            UserActivityDay(
+                user_id=student1_id,
+                activity_date=month_start,
+                active_seconds=3600,
+            ),
+            UserActivityDay(
+                user_id=student1_id,
+                activity_date=month_start - timedelta(days=1),
+                active_seconds=7200,
+            ),
+        ]
+    )
+    await db_session.commit()
     resp = await client.get("/ranking/top", headers={"Authorization": "Bearer dev-token-student-u_student1"})
     assert resp.status_code == 200
     lb = resp.json()
@@ -92,6 +110,7 @@ async def test_assignment_task_points_and_ranking_flow(client: AsyncClient, db_s
     top_student = lb["items"][0]
     assert top_student["student_id"] == str(student1_id)
     assert top_student["points"] == 60
+    assert top_student["portal_time_seconds"] == 3600
 
     # 6. Admin revokes completion
     resp = await client.post(
@@ -197,6 +216,13 @@ async def test_course_my_rank_uses_course_points_and_requires_course_id(
             ),
         ]
     )
+    db_session.add(
+        UserActivityDay(
+            user_id=student2_id,
+            activity_date=TaskRepository.current_month_start().date(),
+            active_seconds=2700,
+        )
+    )
     await db_session.commit()
 
     response = await client.get(
@@ -214,6 +240,7 @@ async def test_course_my_rank_uses_course_points_and_requires_course_id(
     )
     assert top_response.status_code == 200
     assert top_response.json()["items"][0]["student_id"] == str(student2_id)
+    assert top_response.json()["items"][0]["portal_time_seconds"] == 2700
 
     refresh_task = Task(
         course_id=course.id,

@@ -36,6 +36,42 @@ export default function ActivityTracker({ role }: { role: Role }) {
   }, [getToken, pathname, role]);
 
   useEffect(() => {
+    if (role !== "student") return;
+
+    let active = true;
+    let sending = false;
+    const sendPresence = async () => {
+      if (!active || sending || document.visibilityState !== "visible") return;
+      sending = true;
+      try {
+        let token = await getToken();
+        if (!token && (process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.NODE_ENV === "development")) {
+          token = getDevAuthToken("student");
+        }
+        await api<void>("/activity/presence", token ?? undefined, { method: "POST" });
+      } catch (error) {
+        console.error("Failed to record student presence:", error);
+      } finally {
+        sending = false;
+      }
+    };
+
+    void sendPresence();
+    const interval = window.setInterval(() => {
+      void sendPresence();
+    }, 30_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void sendPresence();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [getToken, role]);
+
+  useEffect(() => {
     if (role === "admin") return;
 
     let lastMark = Date.now();

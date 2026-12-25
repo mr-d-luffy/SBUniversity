@@ -14,6 +14,7 @@ export interface RankedStudent {
   avatar_url?: string | null;
   points: number;
   tasks_completed: number;
+  portal_time_seconds: number;
 }
 
 interface LeaderboardApiResponse {
@@ -93,6 +94,13 @@ const initials = (n: string) =>
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+const formatPortalTime = (seconds: number) => {
+  const totalMinutes = Math.floor(Math.max(0, seconds) / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+};
 
 export function RankBoard({
   initialStudents,
@@ -341,6 +349,9 @@ export function RankBoard({
                 <p className="mt-1 text-xs text-ink-muted font-medium">
                   {s.tasks_completed} tasks completed
                 </p>
+                <p className="mt-1 text-xs font-medium text-green-800">
+                  {formatPortalTime(s.portal_time_seconds)} in portal this month
+                </p>
               </Card>
             );
           })}
@@ -417,6 +428,9 @@ export function RankBoard({
                     {s.name} {isMe && <span className="text-[10px] font-bold text-green-700">YOU</span>}
                   </p>
                   <p className="text-xs text-ink-muted">{s.tasks_completed} tasks completed</p>
+                  <p className="mt-0.5 text-xs font-medium text-green-800">
+                    {formatPortalTime(s.portal_time_seconds)} in portal this month
+                  </p>
                 </div>
                 <span className="shrink-0 text-right font-heading text-sm font-bold text-green-900">
                   {s.points} pts
@@ -435,13 +449,14 @@ export function RankBoard({
               <th className="px-5 py-3.5">Rank</th>
               <th className="px-5 py-3.5">Student Name</th>
               <th className="px-5 py-3.5">Tasks Done</th>
+              <th className="px-5 py-3.5">Portal Time</th>
               <th className="px-5 py-3.5 text-right">Monthly Task Points</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-cream-300">
             {students.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-5 py-8 text-center text-ink-muted text-xs">
+                <td colSpan={5} className="px-5 py-8 text-center text-ink-muted text-xs">
                   No ranked students recorded for this scope yet.
                 </td>
               </tr>
@@ -496,6 +511,9 @@ export function RankBoard({
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-ink-muted">{s.tasks_completed}</td>
+                    <td className="px-5 py-3.5 text-ink-muted">
+                      {formatPortalTime(s.portal_time_seconds)}
+                    </td>
                     <td className="px-5 py-3.5 text-right font-heading font-bold text-green-900">
                       {s.points} pts
                     </td>

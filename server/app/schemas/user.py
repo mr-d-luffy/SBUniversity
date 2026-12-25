@@ -72,6 +72,7 @@ class UserResponse(BaseModel):
     role: UserRole
     status: UserStatus
     created_at: datetime
+    last_seen_at: Optional[datetime] = None
     student_profile: Optional[StudentProfileResponse] = None
     teacher_profile: Optional[TeacherProfileResponse] = None
 

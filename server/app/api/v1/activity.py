@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -78,6 +78,17 @@ async def get_activity(
     db: AsyncSession = Depends(get_db),
 ):
     return await load_activity(db, current_user.id, today or date.today(), days)
+
+
+@router.post("/presence", status_code=status.HTTP_204_NO_CONTENT)
+async def record_presence(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(status_code=403, detail="Student account required")
+    current_user.last_seen_at = datetime.now(timezone.utc)
+    await db.commit()
 
 
 @router.post("/time", status_code=status.HTTP_204_NO_CONTENT)

@@ -11,6 +11,7 @@ class RankedStudentItem(BaseModel):
     avatar_url: Optional[str] = None
     points: int
     tasks_completed: int
+    portal_time_seconds: int = 0
 
 
 class LeaderboardResponse(BaseModel):

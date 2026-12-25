@@ -135,6 +135,42 @@ async def get_teacher_dashboard(
     }
 
 
+@router.get("/students/presence")
+async def list_teacher_student_presence(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> List[Dict[str, Any]]:
+    if current_user.role != UserRole.TEACHER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Teacher account required")
+
+    stmt = (
+        select(User.id, User.full_name, User.email, User.last_seen_at)
+        .join(Enrollment, Enrollment.student_id == User.id)
+        .join(Course, Course.id == Enrollment.course_id)
+        .where(
+            Enrollment.status == EnrollmentStatus.ACTIVE,
+            User.role == UserRole.STUDENT,
+            User.status == UserStatus.ACTIVE,
+            or_(
+                Course.teacher_id == current_user.id,
+                Course.teacher_assignments.any(CourseTeacher.teacher_id == current_user.id),
+            ),
+        )
+        .distinct()
+        .order_by(User.full_name)
+    )
+    students = (await db.execute(stmt)).all()
+    return [
+        {
+            "id": str(student.id),
+            "full_name": student.full_name,
+            "email": student.email,
+            "last_seen_at": student.last_seen_at.isoformat() if student.last_seen_at else None,
+        }
+        for student in students
+    ]
+
+
 @router.get(
     "/task-courses",
     response_model=List[TeacherTaskCourseOption],

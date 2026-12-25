@@ -19,6 +19,7 @@ import { api, getDevAuthToken } from "@/lib/api";
 import LearningStreak from "@/components/features/LearningStreak";
 import StudyTimeChart from "@/components/features/StudyTimeChart";
 import { ActivityDataProvider } from "@/components/features/ActivityDataProvider";
+import { StudentPresence } from "@/components/features/StudentPresence";
 
 interface TeacherDashboardResponse {
   my_courses: {
@@ -205,6 +206,8 @@ export default function TeacherDashboard() {
           <LearningStreak />
         </div>
       </ActivityDataProvider>
+
+      <StudentPresence />
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Managed Exams List */}

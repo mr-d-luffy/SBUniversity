@@ -53,6 +53,7 @@ interface ApiUser {
   status: UserStatus;
   avatar_url?: string | null;
   created_at: string;
+  last_seen_at?: string | null;
   student_profile?: {
     student_code: string;
     department_id?: string | null;
@@ -68,6 +69,11 @@ interface ApiUser {
     designation?: string | null;
     department?: { name: string } | null;
   } | null;
+}
+
+function studentIsOnline(user: Pick<ApiUser, "status" | "last_seen_at">): boolean {
+  const lastSeen = user.last_seen_at ? Date.parse(user.last_seen_at) : Number.NaN;
+  return user.status === "active" && Number.isFinite(lastSeen) && Date.now() - lastSeen <= 90_000;
 }
 
 interface PaginatedResponse {
@@ -296,8 +302,8 @@ export function UsersTable() {
   }, [q]);
 
   /* ── Fetch users & live stats ── */
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
+  const fetchUsers = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     setError(null);
     try {
       let token = await getToken();
@@ -322,7 +328,7 @@ export function UsersTable() {
       const msg = err instanceof ApiError ? err.message : "Failed to load users.";
       setError(msg);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   }, [getToken, page, roleFilter, debouncedQ]);
 
@@ -330,6 +336,18 @@ export function UsersTable() {
     fetchUsers();
     fetchStats();
   }, [fetchUsers, fetchStats]);
+
+  useEffect(() => {
+    const refreshPresence = () => {
+      if (document.visibilityState === "visible") void fetchUsers(false);
+    };
+    const interval = window.setInterval(refreshPresence, 30_000);
+    document.addEventListener("visibilitychange", refreshPresence);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshPresence);
+    };
+  }, [fetchUsers]);
 
   useEffect(() => {
     fetchDepartments();
@@ -812,7 +830,7 @@ export function UsersTable() {
             <AlertTriangle size={16} className="shrink-0" />
             <span>{error}</span>
             <button
-              onClick={fetchUsers}
+              onClick={() => fetchUsers()}
               className="ml-auto text-xs underline underline-offset-2 hover:no-underline"
             >
               Retry
@@ -862,6 +880,12 @@ export function UsersTable() {
                             <div className="truncate text-xs text-ink-muted">
                               {u.email}
                             </div>
+                            {u.role === "student" && (
+                              <div className={`mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium ${studentIsOnline(u) ? "text-green-700" : "text-red-700"}`}>
+                                <span className={`h-2 w-2 rounded-full ${studentIsOnline(u) ? "bg-presence-online" : "bg-presence-offline"}`} />
+                                {studentIsOnline(u) ? "Online" : "Offline"}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1032,6 +1056,15 @@ export function UsersTable() {
                   <div className="min-w-0 flex-1">
                     <p className="break-words font-semibold text-green-900">{u.full_name}</p>
                     <p className="break-all text-xs text-ink-muted">{u.email}</p>
+                    {u.role === "student" && (() => {
+                      const online = studentIsOnline(u);
+                      return (
+                        <p className={`mt-1 inline-flex items-center gap-1.5 text-xs font-medium ${online ? "text-green-700" : "text-red-700"}`}>
+                          <span className={`h-2 w-2 rounded-full ${online ? "bg-presence-online" : "bg-presence-offline"}`} />
+                          {online ? "Online" : "Offline"}
+                        </p>
+                      );
+                    })()}
                   </div>
                   {u.status === "active" ? (
                     <Badge tone="success">Active</Badge>

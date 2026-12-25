@@ -4,10 +4,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import logger
 from app.core.redis import get_redis_client
+from app.db.models.activity import UserActivityDay
 from app.db.models.user import UserStatus
 from app.repositories.task_repository import TaskRepository
 from app.repositories.user_repository import UserRepository
@@ -40,6 +42,28 @@ class RankingService:
         self.db = db
         self.task_repo = TaskRepository(db)
         self.user_repo = UserRepository(db)
+
+    async def _get_portal_time(
+        self, student_ids: List[uuid.UUID], month_start: datetime
+    ) -> dict[uuid.UUID, int]:
+        if not student_ids:
+            return {}
+
+        rows = (
+            await self.db.execute(
+                select(
+                    UserActivityDay.user_id,
+                    func.sum(UserActivityDay.active_seconds),
+                )
+                .where(
+                    UserActivityDay.user_id.in_(student_ids),
+                    UserActivityDay.activity_date >= month_start.date(),
+                    UserActivityDay.activity_date <= datetime.now(timezone.utc).date(),
+                )
+                .group_by(UserActivityDay.user_id)
+            )
+        ).all()
+        return {student_id: int(seconds) for student_id, seconds in rows}
 
     async def refresh_student(self, student_id: uuid.UUID) -> None:
         """
@@ -109,6 +133,15 @@ class RankingService:
                     tasks_completed,
                     _,
                 ) in enumerate(db_top, start=1)
+            ]
+            portal_time = await self._get_portal_time(
+                [item.student_id for item in items], month_start
+            )
+            items = [
+                item.model_copy(
+                    update={"portal_time_seconds": portal_time.get(item.student_id, 0)}
+                )
+                for item in items
             ]
             return LeaderboardResponse(
                 updated_at=datetime.now(timezone.utc),
@@ -186,6 +219,15 @@ class RankingService:
                 except Exception as e:
                     logger.warning("Redis leaderboard seed failed: %s", e)
 
+        portal_time = await self._get_portal_time(
+            [item.student_id for item in items], month_start
+        )
+        items = [
+            item.model_copy(
+                update={"portal_time_seconds": portal_time.get(item.student_id, 0)}
+            )
+            for item in items
+        ]
         return LeaderboardResponse(
             updated_at=datetime.now(timezone.utc),
             scope=scope,
