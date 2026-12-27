@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import { useAuth, useUser } from "@clerk/nextjs";
-import { Trophy, Filter, Loader2, RefreshCw } from "lucide-react";
+import { Trophy, Filter, RefreshCw } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 export interface RankedStudent {
   rank: number;
@@ -242,7 +243,7 @@ export function RankBoard({
             disabled={refreshing}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-ink-muted transition-colors hover:text-green-900"
           >
-            <RefreshCw size={12} className={clsx(refreshing && "animate-spin text-green-700")} />
+            <RefreshCw size={12} />
             <span>Sync</span>
           </button>
           <div className="flex items-center gap-2 text-xs font-semibold text-green-700">
@@ -254,9 +255,7 @@ export function RankBoard({
 
       {/* Top 4 Live Podium with 3D Rank Badges */}
       {loading && students.length === 0 ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : top.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-cream-300 bg-white p-6 text-center sm:p-12">
           <Trophy className="mx-auto h-12 w-12 text-cream-400" />

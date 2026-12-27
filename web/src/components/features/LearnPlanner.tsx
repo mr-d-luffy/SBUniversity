@@ -10,7 +10,6 @@ import {
   Clock3,
   Cloud,
   FileAudio2,
-  LoaderCircle,
   Mic,
   Music2,
   Pencil,
@@ -26,6 +25,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, getBaseUrl, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 type PlannerKind = "learning_plan" | "note" | "sticky_note" | "event" | "voice_note";
 type PlannerShape = "rectangle" | "rounded" | "circle" | "cloud" | "star";
@@ -441,7 +441,7 @@ export function LearnPlanner({ role }: { role: Role }) {
             </div>
           </div>
 
-          <div className="mt-5 flex gap-1 overflow-x-auto rounded-2xl bg-[#eaf3f1] p-1" role="tablist" aria-label="Planner sections">
+          <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl bg-[#eaf3f1] p-1 sm:flex" role="tablist" aria-label="Planner sections">
             {TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -449,7 +449,7 @@ export function LearnPlanner({ role }: { role: Role }) {
                 role="tab"
                 aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+                className={`inline-flex min-h-10 min-w-0 items-center justify-center gap-2 rounded-xl px-2 text-center text-xs font-semibold transition sm:shrink-0 sm:px-4 sm:text-sm ${
                   activeTab === id ? "bg-white text-[#174c43] shadow-sm" : "text-[#67817c] hover:bg-white/60"
                 }`}
               >
@@ -503,7 +503,7 @@ export function LearnPlanner({ role }: { role: Role }) {
                   disabled={uploadingAudio}
                   className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold text-white disabled:opacity-50 ${recording ? "bg-rose-600 hover:bg-rose-700" : "bg-[#286d72] hover:bg-[#205c60]"}`}
                 >
-                  {uploadingAudio ? <LoaderCircle size={16} className="animate-spin" /> : recording ? <Square size={14} fill="currentColor" /> : <Mic size={16} />}
+                  {uploadingAudio ? null : recording ? <Square size={14} fill="currentColor" /> : <Mic size={16} />}
                   {uploadingAudio ? "Saving..." : recording ? `Stop · ${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")}` : "Record"}
                 </button>
               </div>
@@ -511,7 +511,7 @@ export function LearnPlanner({ role }: { role: Role }) {
           )}
 
           {loading ? (
-            <div className="grid min-h-64 place-items-center text-[#598078]"><LoaderCircle className="animate-spin" /></div>
+            <SkeletonList rows={3} />
           ) : visibleEntries.length === 0 ? (
             <div className="mt-5 grid min-h-64 place-items-center rounded-3xl border border-dashed border-[#cbded9] bg-white/70 px-5 py-10 text-center">
               <div>
@@ -711,7 +711,7 @@ export function LearnPlanner({ role }: { role: Role }) {
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setDialogOpen(false)} className="min-h-11 rounded-full border border-[#d7e4e0] px-5 text-sm font-semibold text-[#52716a]">Cancel</button>
               <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#174c43] px-6 text-sm font-semibold text-white disabled:opacity-60">
-                {saving && <LoaderCircle size={16} className="animate-spin" />}
+                {saving && <span>Saving…</span>}
                 {saving ? "Saving..." : editing ? "Save changes" : "Add to planner"}
               </button>
             </div>

@@ -2,11 +2,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus, Trash2, CheckCircle2, Loader2, Upload } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, CheckCircle2, Upload } from "lucide-react";
 import { PageHeader, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface OptionDraft {
   text: string;
@@ -425,7 +426,13 @@ export default function NewExamPage() {
       />
 
       {examError && <Card className="p-5 text-sm text-danger">{examError}</Card>}
-      {loadingExam && <Card className="p-5 text-sm text-ink-muted">Loading exam details...</Card>}
+      {loadingExam && (
+        <Card className="space-y-3 p-5" aria-busy="true" aria-label="Loading exam details">
+          <Skeleton className="h-5 w-2/5" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-2/3" />
+        </Card>
+      )}
 
       {coursesError ? (
         <Card className="p-5 text-sm text-danger">
@@ -775,7 +782,7 @@ export default function NewExamPage() {
                   disabled={isSaving || loadingExam || loadingCourses || courses.length === 0 || Boolean(examError)}
                   onClick={() => void handleSubmit(true)}
                 >
-                  {isSaving ? <Loader2 size={16} className="animate-spin" /> : "Publish Exam Now"}
+                  {isSaving ? "Publishing…" : "Publish Exam Now"}
                 </Button>
               )}
               <Button
@@ -786,7 +793,7 @@ export default function NewExamPage() {
                 disabled={isSaving || loadingExam || loadingCourses || courses.length === 0 || Boolean(examError)}
                 onClick={() => void handleSubmit(false)}
               >
-                {isSaving ? <Loader2 size={16} className="animate-spin" /> : editExamId ? "Save Changes" : "Create Exam"}
+                {isSaving ? (editExamId ? "Saving…" : "Creating…") : editExamId ? "Save Changes" : "Create Exam"}
               </Button>
               {!editExamId && (
                 <p className="text-xs text-ink-muted">

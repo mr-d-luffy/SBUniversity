@@ -8,13 +8,13 @@ import {
   Calendar,
   CheckCircle2,
   AlertCircle,
-  Loader2,
   BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, PageHeader } from "@/components/ui/Card";
 import { PointsChip, Badge } from "@/components/ui/Badge";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface ApiExam {
   id: string;
@@ -80,9 +80,7 @@ export default function ExamsPage() {
       />
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : loadError ? (
         <Card className="p-5 text-center sm:p-8">
           <p className="text-sm text-danger">{loadError}</p>

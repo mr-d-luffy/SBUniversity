@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Loader2, UsersRound } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface StudentPresenceRecord {
   id: string;
@@ -74,8 +75,9 @@ export function StudentPresence() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-20 items-center justify-center" aria-label="Loading student presence">
-          <Loader2 className="h-5 w-5 animate-spin text-green-700" />
+        <div className="space-y-2" aria-busy="true" aria-label="Loading student presence">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
         </div>
       ) : error ? (
         <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{error}</p>

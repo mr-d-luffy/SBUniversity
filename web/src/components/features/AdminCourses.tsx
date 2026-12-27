@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/nextjs";
-import { BookOpen, Loader2, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { BookOpen, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { SkeletonList } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
 
@@ -198,9 +199,7 @@ export function AdminCourses() {
       </div>
 
       {loading ? (
-        <div className="flex h-48 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-7 w-7 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : loadError && courses.length === 0 ? (
         <Card className="p-8 text-center">
           <p role="alert" className="text-sm text-danger">{loadError}</p>
@@ -475,8 +474,7 @@ export function AdminCourses() {
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="sm" className="w-full justify-center sm:w-auto" disabled={isSaving || teachers.length === 0 || teacherIds.length === 0}>
-                  {isSaving ? <Loader2 size={15} className="animate-spin" /> : editingCourse ? <Pencil size={15} /> : <Plus size={15} />}
-                  {editingCourse ? "Save changes" : "Create and enroll"}
+                  {isSaving ? (editingCourse ? "Saving…" : "Creating…") : <>{editingCourse ? <Pencil size={15} /> : <Plus size={15} />}{editingCourse ? "Save changes" : "Create and enroll"}</>}
                 </Button>
               </div>
             </form>
@@ -499,8 +497,7 @@ export function AdminCourses() {
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" size="sm" className="justify-center" onClick={() => setDeletingCourse(null)} disabled={isDeleting}>Cancel</Button>
               <Button variant="danger" size="sm" className="justify-center" onClick={() => void deleteCourse(deletingCourse)} disabled={isDeleting}>
-                {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                Delete course and records
+                {isDeleting ? "Deleting…" : <><Trash2 size={14} /> Delete course and records</>}
               </Button>
             </div>
           </div>

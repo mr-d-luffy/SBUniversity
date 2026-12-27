@@ -6,7 +6,6 @@ import {
   Plus,
   Pin,
   Trash2,
-  Loader2,
   RefreshCw,
 } from "lucide-react";
 import { PageHeader, Card } from "@/components/ui/Card";
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface NoticeItem {
   id: string;
@@ -145,9 +145,7 @@ export default function AdminNoticesPage() {
       />
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : loadError ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-danger">{loadError}</p>
@@ -309,7 +307,7 @@ export default function AdminNoticesPage() {
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="sm" disabled={isSaving} className="w-full justify-center sm:w-auto">
-                  {isSaving ? <Loader2 size={14} className="animate-spin" /> : "Publish Notice"}
+                  {isSaving ? "Publishing…" : "Publish Notice"}
                 </Button>
               </div>
             </form>

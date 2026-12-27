@@ -18,7 +18,7 @@ from app.repositories.course_repository import CourseRepository
 from app.repositories.result_repository import ResultRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.certificate import VerifyCertificateResponse
-from app.services.pdf_service import PDFService
+from app.services.pdf_service import PDFService, render_pdf_in_threadpool
 from app.services.storage_service import StorageService
 
 
@@ -103,7 +103,8 @@ class CertificateService:
         course_title = course.title if course else "Course"
 
         try:
-            pdf_bytes = PDFService.render_certificate_pdf(
+            pdf_bytes = await render_pdf_in_threadpool(
+                PDFService.render_certificate_pdf,
                 student_name=student_name,
                 student_code=student_code,
                 course_title=course_title,
@@ -139,7 +140,8 @@ class CertificateService:
         student_code = user.student_profile.student_code if user and user.student_profile else "SBU-0000"
         course_title = course.title if course else "Course"
 
-        pdf_bytes = PDFService.render_certificate_pdf(
+        pdf_bytes = await render_pdf_in_threadpool(
+            PDFService.render_certificate_pdf,
             student_name=student_name,
             student_code=student_code,
             course_title=course_title,

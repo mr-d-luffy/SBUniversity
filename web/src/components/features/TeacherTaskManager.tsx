@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/nextjs";
-import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Loader2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton, SkeletonList } from "@/components/ui/Skeleton";
 
 interface TeacherTask {
   id: string;
@@ -209,13 +210,13 @@ export function TeacherTaskManager() {
           <p className="mt-1 text-sm text-ink-muted">Update course, task details, points, learning resources, assignment scope, students, and due dates.</p>
         </div>
         <Button type="button" variant="secondary" size="sm" onClick={() => void loadTasks()} disabled={loading}>
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </Button>
       </div>
 
       <div className="space-y-4">
       {loading ? (
-        <div className="flex h-36 items-center justify-center rounded-2xl border border-cream-300 bg-white"><Loader2 className="h-6 w-6 animate-spin text-green-700" /></div>
+        <SkeletonList rows={3} />
       ) : loadError ? (
         <Card className="p-5 text-center">
           <p role="alert" className="text-sm text-danger">{loadError}</p>
@@ -329,7 +330,7 @@ export function TeacherTaskManager() {
                     <label className="flex min-h-9 items-center gap-2 text-sm text-ink"><input type="radio" checked={assignmentScope === "selected_students"} onChange={() => setAssignmentScope("selected_students")} />Selected students</label>
                     {assignmentScope === "selected_students" && (
                       <div className="max-h-40 space-y-1 overflow-y-auto border-t border-cream-200 pt-2">
-                        {loadingStudents ? <p className="flex items-center gap-2 py-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />Loading active students…</p> : studentError ? <p role="alert" className="py-2 text-xs text-danger">{studentError} <button type="button" className="font-semibold underline" onClick={() => void loadStudents()}>Retry</button></p> : students.map((student) => (
+                        {loadingStudents ? <div className="space-y-2 py-2" aria-busy="true" aria-label="Loading active students"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-2/3" /></div> : studentError ? <p role="alert" className="py-2 text-xs text-danger">{studentError} <button type="button" className="font-semibold underline" onClick={() => void loadStudents()}>Retry</button></p> : students.map((student) => (
                           <label key={student.id} className="flex min-h-9 items-center gap-2 text-xs text-ink">
                             <input type="checkbox" checked={selectedStudentIds.includes(student.id)} onChange={(event) => setSelectedStudentIds((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))} />
                             <span className="font-medium">{student.full_name}</span><span className="truncate text-ink-muted">{student.email}</span>
@@ -353,7 +354,7 @@ export function TeacherTaskManager() {
               <div className="flex flex-col-reverse gap-2 border-t border-cream-200 pt-4 sm:flex-row sm:justify-end">
                 <Button type="button" variant="secondary" size="sm" className="min-h-11" onClick={() => setEditing(null)}>Cancel</Button>
                 <Button type="submit" variant="primary" size="sm" className="min-h-11" disabled={saving || loadingCourses || loadingStudents || (editing.type === "assignment" && assignmentScope === "selected_students" && (!studentsLoaded || selectedStudentIds.length === 0))}>
-                  {saving ? <Loader2 size={15} className="animate-spin" /> : <Pencil size={14} />} Save changes
+                  {saving ? "Saving…" : <><Pencil size={14} /> Save changes</>}
                 </Button>
               </div>
             </form>
@@ -377,8 +378,7 @@ export function TeacherTaskManager() {
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="secondary" size="sm" className="min-h-11 justify-center" onClick={() => setDeletingTask(null)} disabled={deleting}>Cancel</Button>
               <Button type="button" variant="danger" size="sm" className="min-h-11 justify-center" onClick={() => void deleteTask(deletingTask)} disabled={deleting}>
-                {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                Delete task
+                {deleting ? "Deleting…" : <><Trash2 size={14} /> Delete task</>}
               </Button>
             </div>
           </div>

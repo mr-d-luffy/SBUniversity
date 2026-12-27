@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
+from app.db.models.activity import UserActivityDay
 from app.db.models.reward import StudentReward
 from app.db.models.task import (
     CompletionStatus,
@@ -404,17 +405,82 @@ class TaskRepository:
             for student_id, name, avatar, points, tasks_completed in rows
         }
 
+    async def get_student_leaderboard_summaries(
+        self,
+        student_ids: List[uuid.UUID],
+        since: datetime,
+    ) -> dict[uuid.UUID, Tuple[str, Optional[str], int, int, int]]:
+        if not student_ids:
+            return {}
+
+        events = self._point_events(student_ids, since).subquery("point_events")
+        summaries = (
+            select(
+                events.c.student_id,
+                func.sum(events.c.points).label("points"),
+                func.sum(events.c.tasks_completed).label("tasks_completed"),
+            )
+            .group_by(events.c.student_id)
+            .subquery("student_point_summaries")
+        )
+        activity = (
+            select(
+                UserActivityDay.user_id,
+                func.sum(UserActivityDay.active_seconds).label("portal_time_seconds"),
+            )
+            .where(
+                UserActivityDay.user_id.in_(student_ids),
+                UserActivityDay.activity_date >= since.date(),
+                UserActivityDay.activity_date <= datetime.now(timezone.utc).date(),
+            )
+            .group_by(UserActivityDay.user_id)
+            .subquery("student_activity")
+        )
+        rows = (
+            await self.db.execute(
+                select(
+                    User.id,
+                    User.full_name,
+                    User.avatar_url,
+                    func.coalesce(summaries.c.points, 0),
+                    func.coalesce(summaries.c.tasks_completed, 0),
+                    func.coalesce(activity.c.portal_time_seconds, 0),
+                )
+                .outerjoin(summaries, summaries.c.student_id == User.id)
+                .outerjoin(activity, activity.c.user_id == User.id)
+                .where(User.id.in_(student_ids), User.status == "active")
+            )
+        ).all()
+        return {
+            student_id: (name, avatar, int(points), int(tasks_completed), int(portal_time))
+            for student_id, name, avatar, points, tasks_completed, portal_time in rows
+        }
+
     async def get_top_students_sql(
         self,
         course_id: Optional[uuid.UUID] = None,
         limit: int = 4,
         since: Optional[datetime] = None,
-    ) -> List[Tuple[uuid.UUID, str, Optional[str], int, int, datetime]]:
+        include_portal_time: bool = False,
+    ) -> List[Tuple[uuid.UUID, str, Optional[str], int, int, datetime, int]]:
         """
         Database fallback for leaderboard:
-        Returns list of (student_id, name, avatar_url, points, tasks_completed, last_completed_at)
+        Returns student identity, point summary, last earned time, and portal activity.
         """
         events = self._point_events(since=since).subquery("point_events")
+        activity = None
+        if include_portal_time:
+            activity_stmt = select(
+                UserActivityDay.user_id,
+                func.sum(UserActivityDay.active_seconds).label("portal_time_seconds"),
+            ).where(UserActivityDay.activity_date <= datetime.now(timezone.utc).date())
+            if since is not None:
+                activity_stmt = activity_stmt.where(
+                    UserActivityDay.activity_date >= since.date()
+                )
+            activity = activity_stmt.group_by(UserActivityDay.user_id).subquery(
+                "student_activity"
+            )
         stmt = (
             select(
                 events.c.student_id,
@@ -423,10 +489,17 @@ class TaskRepository:
                 func.sum(events.c.points).label("points"),
                 func.sum(events.c.tasks_completed).label("tasks_completed"),
                 func.max(events.c.earned_at).label("last_completed_at"),
+                (
+                    func.coalesce(func.max(activity.c.portal_time_seconds), 0)
+                    if activity is not None
+                    else literal(0)
+                ),
             )
             .join(User, User.id == events.c.student_id)
             .where(User.status == "active")
         )
+        if activity is not None:
+            stmt = stmt.outerjoin(activity, activity.c.user_id == events.c.student_id)
         if course_id:
             stmt = stmt.where(events.c.course_id == course_id)
 

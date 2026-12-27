@@ -8,11 +8,11 @@ import {
   Megaphone,
   Search,
   User,
-  Loader2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/Card";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface ApiNotice {
   id: string;
@@ -286,9 +286,7 @@ export default function NoticesPage() {
 
       {/* Notices */}
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-cream-300 bg-white p-6 text-center sm:p-12">
           <Megaphone className="mx-auto h-12 w-12 text-cream-400" />

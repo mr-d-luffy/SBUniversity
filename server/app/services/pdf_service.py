@@ -2,12 +2,26 @@ import io
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from threading import Lock
+from typing import Callable, ParamSpec
 
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib import colors
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+from starlette.concurrency import run_in_threadpool
+
+P = ParamSpec("P")
+_FONT_REGISTRATION_LOCK = Lock()
+
+
+async def render_pdf_in_threadpool(
+    renderer: Callable[P, bytes],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> bytes:
+    return await run_in_threadpool(renderer, *args, **kwargs)
 
 # SiliconBrains University brand colors (Docs/design.md & Docs/rules.md §19)
 # Bordo: #6C151E | Green: #0F3D3A | Cream: #F5DABF | Ink: #092A28
@@ -46,10 +60,12 @@ CERTIFICATE_CODE_BOX = {
 
 
 def _register_result_fonts() -> None:
-    if "ResultCinzel" not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont("ResultCinzel", str(RESULT_ASSETS / "fonts" / "Cinzel-Bold.ttf")))
-    if "ResultPinyon" not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont("ResultPinyon", str(RESULT_ASSETS / "fonts" / "PinyonScript-Regular.ttf")))
+    with _FONT_REGISTRATION_LOCK:
+        registered = set(pdfmetrics.getRegisteredFontNames())
+        if "ResultCinzel" not in registered:
+            pdfmetrics.registerFont(TTFont("ResultCinzel", str(RESULT_ASSETS / "fonts" / "Cinzel-Bold.ttf")))
+        if "ResultPinyon" not in registered:
+            pdfmetrics.registerFont(TTFont("ResultPinyon", str(RESULT_ASSETS / "fonts" / "PinyonScript-Regular.ttf")))
 
 
 def _register_certificate_fonts() -> None:
@@ -58,10 +74,11 @@ def _register_certificate_fonts() -> None:
         "CertificateCinzelMedium": "Cinzel-Medium.ttf",
         "CertificateName": "PinyonScript-Regular.ttf",
     }
-    registered = set(pdfmetrics.getRegisteredFontNames())
-    for font_name, filename in fonts.items():
-        if font_name not in registered:
-            pdfmetrics.registerFont(TTFont(font_name, str(CERTIFICATE_ASSETS / "fonts" / filename)))
+    with _FONT_REGISTRATION_LOCK:
+        registered = set(pdfmetrics.getRegisteredFontNames())
+        for font_name, filename in fonts.items():
+            if font_name not in registered:
+                pdfmetrics.registerFont(TTFont(font_name, str(CERTIFICATE_ASSETS / "fonts" / filename)))
 
 
 def _certificate_text_width(text: str, font: str, size: float, char_space: float = 0.0) -> float:

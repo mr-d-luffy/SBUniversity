@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Pencil,
   Plus,
   RefreshCw,
@@ -158,10 +157,7 @@ function ConfirmModal({
                 "bg-green-700 text-white hover:bg-green-800 border-transparent"
             )}
           >
-            {loading ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : null}
-            {confirmLabel}
+            {loading ? "Processing…" : confirmLabel}
           </Button>
         </div>
       </div>
@@ -661,8 +657,7 @@ export function UsersTable() {
                         onClick={() => void createDepartment()}
                         disabled={creatingDepartment || newDepartmentName.trim().length < 2 || newDepartmentCode.trim().length < 2}
                       >
-                        {creatingDepartment ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                        Create department
+                        {creatingDepartment ? "Creating…" : <><Plus size={14} /> Create department</>}
                       </Button>
                     </div>
                   </div>
@@ -713,8 +708,7 @@ export function UsersTable() {
                 onClick={() => void saveAcademicDetails()}
                 disabled={academicSaving}
               >
-                {academicSaving ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={14} />}
-                Save details
+                {academicSaving ? "Saving…" : <><Pencil size={14} /> Save details</>}
               </Button>
             </div>
           </div>
@@ -735,24 +729,28 @@ export function UsersTable() {
       {/* ── Live KPI Stat Cards ── */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          value={stats ? stats.total : statsLoading ? "…" : "—"}
+          value={stats?.total ?? "—"}
           label="Total users"
           hint="All registered accounts"
+          loading={statsLoading && !stats}
         />
         <StatCard
-          value={stats ? stats.students : statsLoading ? "…" : "—"}
+          value={stats?.students ?? "—"}
           label="Students"
           hint="Active learner accounts"
+          loading={statsLoading && !stats}
         />
         <StatCard
-          value={stats ? stats.teachers : statsLoading ? "…" : "—"}
+          value={stats?.teachers ?? "—"}
           label="Teachers"
           hint="Faculty & instructors"
+          loading={statsLoading && !stats}
         />
         <StatCard
-          value={stats ? stats.admins : statsLoading ? "…" : "—"}
+          value={stats?.admins ?? "—"}
           label="Admins"
           hint="Platform administrators"
+          loading={statsLoading && !stats}
         />
       </div>
 
@@ -808,7 +806,7 @@ export function UsersTable() {
               title="Refresh"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-cream-300 bg-white text-green-700 hover:bg-cream-100 disabled:opacity-50"
             >
-              <RefreshCw size={15} className={clsx((loading || statsLoading) && "animate-spin")} />
+              <RefreshCw size={15} />
             </button>
           </div>
         </div>
@@ -839,7 +837,7 @@ export function UsersTable() {
         )}
 
         {/* ── Table ── */}
-        <div className="hidden w-full max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm md:block">
+        <div className="hidden w-full max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm 2xl:block">
           <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
             <colgroup>
               <col className="w-[25%]" />
@@ -1024,7 +1022,7 @@ export function UsersTable() {
           </table>
         </div>
 
-        <div className="space-y-3 md:hidden">
+        <div className="space-y-3 2xl:hidden">
           {loading ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div

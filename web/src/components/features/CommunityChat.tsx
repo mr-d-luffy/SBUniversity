@@ -6,7 +6,6 @@ import {
   ArrowUp,
   ArrowLeft,
   Clock3,
-  LoaderCircle,
   LifeBuoy,
   Mic,
   MessageCircle,
@@ -19,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getBaseUrl, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   createConversationKey,
   decryptChatAudio,
@@ -850,7 +850,17 @@ export function CommunityChat({ role }: { role: "student" | "teacher" | "admin" 
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="space-y-1 p-2">
               {loadingConversations && (
-                <p className="px-3 py-4 text-sm text-ink-muted">Loading conversations…</p>
+                <div className="space-y-2" aria-busy="true" aria-label="Loading conversations">
+                  {Array.from({ length: 4 }, (_, index) => (
+                    <div key={index} className="flex items-center gap-3 rounded-xl px-3 py-2.5">
+                      <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <Skeleton className="h-3 w-3/5" />
+                        <Skeleton className="h-3 w-4/5" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
               {!loadingConversations && conversations.length === 0 && (
                 <p className="px-3 py-4 text-sm text-ink-muted">No conversations yet.</p>
@@ -997,7 +1007,7 @@ export function CommunityChat({ role }: { role: "student" | "teacher" | "admin" 
                   {encryptionReadyFor === selectedId ? (
                     <ShieldCheck size={13} />
                   ) : (
-                    <LoaderCircle size={13} className="animate-spin" />
+                    <Clock3 size={13} className="opacity-60" />
                   )}
                   {encryptionReadyFor === selectedId ? "Encrypted" : "Securing"}
                 </span>
@@ -1014,7 +1024,11 @@ export function CommunityChat({ role }: { role: "student" | "teacher" | "admin" 
                 aria-label="Messages"
               >
                 {loadingMessages && messages.length === 0 && (
-                  <p className="m-auto text-sm text-ink-muted">Loading messages…</p>
+                  <div className="m-auto w-full max-w-[420px] space-y-3" aria-busy="true" aria-label="Loading messages">
+                    <Skeleton className="h-14 w-3/4 rounded-2xl" />
+                    <Skeleton className="ml-auto h-14 w-2/3 rounded-2xl" />
+                    <Skeleton className="h-14 w-4/5 rounded-2xl" />
+                  </div>
                 )}
                 {!loadingMessages && messages.length === 0 && (
                   <div className="m-auto max-w-xs text-center">
@@ -1066,11 +1080,7 @@ export function CommunityChat({ role }: { role: "student" | "teacher" | "admin" 
                               disabled={loadingAudioIds[message.id]}
                               className="my-1 inline-flex min-h-10 items-center gap-2 rounded-full bg-green-600/15 px-3 text-sm font-semibold text-current transition hover:bg-green-600/25 disabled:opacity-60"
                             >
-                              {loadingAudioIds[message.id] ? (
-                                <LoaderCircle size={16} className="animate-spin" />
-                              ) : (
-                                <Play size={16} fill="currentColor" />
-                              )}
+                              {!loadingAudioIds[message.id] && <Play size={16} fill="currentColor" />}
                               {loadingAudioIds[message.id] ? "Loading audio…" : "Load voice message"}
                             </button>
                           )
@@ -1194,11 +1204,7 @@ export function CommunityChat({ role }: { role: "student" | "teacher" | "admin" 
                         title="Record voice message"
                         className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-cream-300 bg-white text-green-800 transition hover:bg-cream-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {uploadingAudio ? (
-                          <LoaderCircle size={17} className="animate-spin" />
-                        ) : (
-                          <Mic size={17} />
-                        )}
+                        {uploadingAudio ? "…" : <Mic size={17} />}
                       </button>
                       <button
                         type="submit"

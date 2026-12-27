@@ -5,10 +5,11 @@ import type { FormEvent } from "react";
 import { useAuth } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, KeyRound, Loader2, LockKeyhole } from "lucide-react";
+import { CheckCircle2, KeyRound, LockKeyhole } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 type Course = {
   id: string;
@@ -136,8 +137,7 @@ export default function StudentCoursesPage() {
             className="h-11 min-w-0 flex-1 rounded-lg border border-cream-300 px-3 font-mono uppercase tracking-wide"
           />
           <Button type="submit" disabled={busy === "activate" || !key}>
-            {busy === "activate" ? <Loader2 className="animate-spin" size={16} /> : <KeyRound size={16} />}
-            Activate key
+            {busy === "activate" ? "Activating…" : <><KeyRound size={16} /> Activate key</>}
           </Button>
         </form>
         <p className="text-xs text-muted-foreground">After activation, this course remains unlocked for your account for life.</p>
@@ -146,9 +146,7 @@ export default function StudentCoursesPage() {
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       {loading ? (
-        <div className="flex h-40 items-center justify-center">
-          <Loader2 className="animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : courses.length === 0 ? (
         <p>No published courses are available yet.</p>
       ) : (
@@ -193,7 +191,7 @@ export default function StudentCoursesPage() {
                     <p className="text-xs text-muted-foreground">After payment, request your key. The admin will review it and provide a single-use activation key.</p>
                     <div className="flex flex-wrap gap-2">
                       <Button disabled={busy === course.id} onClick={() => void requestKey(course)}>
-                        {busy === course.id ? <Loader2 className="animate-spin" size={16} /> : "Request key"}
+                        {busy === course.id ? "Requesting…" : "Request key"}
                       </Button>
                       <Button variant="secondary" onClick={() => setPaymentCourseId("")}>Cancel</Button>
                     </div>

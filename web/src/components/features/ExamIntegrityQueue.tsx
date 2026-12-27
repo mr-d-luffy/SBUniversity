@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { AlertTriangle, Check, Clock, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, Clock, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface IntegrityReview {
   attempt_id: string;
@@ -75,12 +76,12 @@ export function ExamIntegrityQueue() {
           {!loading && <Badge tone={reviews.length ? "warning" : "success"}>{reviews.length} pending</Badge>}
         </div>
         <Button type="button" variant="secondary" size="sm" onClick={() => void loadReviews()} disabled={loading}>
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </Button>
       </div>
 
       {loading ? (
-        <Card className="flex h-24 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-green-700" /></Card>
+        <SkeletonList rows={2} />
       ) : error ? (
         <Card className="p-4 text-sm text-danger" role="alert">{error}</Card>
       ) : reviews.length === 0 ? (
@@ -106,8 +107,7 @@ export function ExamIntegrityQueue() {
                 disabled={processingId === review.attempt_id}
                 onClick={() => void approveReexam(review)}
               >
-                {processingId === review.attempt_id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                Approve re-exam
+                {processingId === review.attempt_id ? "Approving…" : <><Check size={14} /> Approve re-exam</>}
               </Button>
             </Card>
           ))}

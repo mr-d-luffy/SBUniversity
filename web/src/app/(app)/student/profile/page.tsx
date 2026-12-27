@@ -16,7 +16,6 @@ import {
   Download,
   ExternalLink,
   Edit3,
-  Loader2,
   X,
 } from "lucide-react";
 import { PageHeader, Card } from "@/components/ui/Card";
@@ -24,6 +23,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, getBaseUrl, getDevAuthToken } from "@/lib/api";
+import { Skeleton, SkeletonList } from "@/components/ui/Skeleton";
 
 interface StudentCardData {
   name: string;
@@ -259,8 +259,11 @@ export default function StudentProfilePage() {
       />
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
+        <div className="grid gap-8 lg:grid-cols-12" aria-busy="true" aria-label="Loading student profile">
+          <div className="flex justify-center lg:col-span-5">
+            <Skeleton className="aspect-[17/27] w-full max-w-[340px] rounded-2xl" />
+          </div>
+          <SkeletonList rows={3} className="lg:col-span-7" />
         </div>
       ) : (
         <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
@@ -560,7 +563,7 @@ export default function StudentProfilePage() {
                 <Button type="submit" variant="primary" size="sm" disabled={saving} className="w-full justify-center sm:w-auto">
                   {saving ? (
                     <>
-                      <Loader2 size={14} className="animate-spin mr-1.5" /> Saving...
+                      Saving…
                     </>
                   ) : (
                     "Save & Update ID"

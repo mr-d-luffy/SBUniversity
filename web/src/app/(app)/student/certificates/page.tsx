@@ -9,13 +9,13 @@ import {
   CheckCircle,
   ExternalLink,
   QrCode,
-  Loader2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, downloadAndOpenPdf, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface ApiCertificate {
   id: string;
@@ -90,9 +90,7 @@ export default function StudentCertificatesPage() {
       />
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : activeCerts.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-cream-300 bg-white p-6 text-center shadow-sm sm:p-12">
           <Award className="mx-auto h-12 w-12 text-cream-400" />
@@ -182,9 +180,7 @@ export default function StudentCertificatesPage() {
                     disabled={downloadingId === cert.id}
                   >
                     {downloadingId === cert.id ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin mr-1.5" /> Downloading...
-                      </>
+                      "Downloading…"
                     ) : (
                       <>
                         <Download size={14} /> Download PDF (New Tab)

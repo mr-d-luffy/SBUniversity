@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/nextjs";
-import { Loader2, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton, SkeletonList } from "@/components/ui/Skeleton";
 
 interface TeacherCourse {
   id: string;
@@ -185,9 +186,7 @@ export function TeacherTaskCreator() {
             </div>
 
             {loadingCourses ? (
-              <div className="flex justify-center py-10">
-                <Loader2 className="animate-spin text-green-700" />
-              </div>
+              <SkeletonList rows={3} />
             ) : courses.length === 0 ? (
               <div className="space-y-3">
                 <p className="text-sm text-ink-muted">No courses exist yet.</p>
@@ -334,8 +333,10 @@ export function TeacherTaskCreator() {
                   {scope === "selected_students" && (
                     <div className="max-h-44 space-y-2 overflow-y-auto border-t border-cream-200 pt-3">
                       {loadingStudents ? (
-                        <div className="flex items-center gap-2 text-sm text-ink-muted">
-                          <Loader2 size={15} className="animate-spin" /> Loading enrolled students…
+                        <div className="space-y-2" aria-busy="true" aria-label="Loading enrolled students">
+                          <Skeleton className="h-4 w-4/5" />
+                          <Skeleton className="h-4 w-2/3" />
+                          <Skeleton className="h-4 w-3/4" />
                         </div>
                       ) : students.length === 0 ? (
                         <p className="text-sm text-ink-muted">No active students are available.</p>
@@ -368,8 +369,7 @@ export function TeacherTaskCreator() {
                     Cancel
                   </Button>
                   <Button type="submit" variant="primary" size="sm" className="min-h-11 w-full sm:w-auto" disabled={saving || loadingStudents}>
-                    {saving ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
-                    Create and assign
+                    {saving ? "Creating…" : <><Plus size={15} /> Create and assign</>}
                   </Button>
                 </div>
               </form>

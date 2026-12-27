@@ -1,5 +1,18 @@
+import threading
 from datetime import datetime, timezone
-from app.services.pdf_service import PDFService
+
+import pytest
+
+from app.services.pdf_service import PDFService, render_pdf_in_threadpool
+
+
+@pytest.mark.asyncio
+async def test_pdf_rendering_runs_outside_the_event_loop_thread():
+    event_loop_thread_id = threading.get_ident()
+
+    render_thread_id = await render_pdf_in_threadpool(threading.get_ident)
+
+    assert render_thread_id != event_loop_thread_id
 
 
 def test_certificate_pdf_generation():

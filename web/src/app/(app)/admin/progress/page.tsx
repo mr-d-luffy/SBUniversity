@@ -3,14 +3,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import {
-  
   Search,
-  Loader2,
   Users,
 } from "lucide-react";
 import { PageHeader, Card, StatCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface CourseProgress {
   course_id: string;
@@ -103,9 +102,9 @@ export default function AdminProgressPage() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-4">
-        <StatCard value={total} label="Enrolled Students" hint="Active platform learners" />
-        <StatCard value={totalPoints} label="Lifetime Task Points" hint="All-time task/exam awards" />
-        <StatCard value={totalTasks} label="Tasks Completed" hint="Across all departments" />
+        <StatCard value={total} label="Enrolled Students" hint="Active platform learners" loading={loading} />
+        <StatCard value={totalPoints} label="Lifetime Task Points" hint="All-time task/exam awards" loading={loading} />
+        <StatCard value={totalTasks} label="Tasks Completed" hint="Across all departments" loading={loading} />
         <StatCard value="100%" label="Registry Accuracy" hint="Real-time SQL sync" />
       </div>
 
@@ -127,9 +126,7 @@ export default function AdminProgressPage() {
 
       {/* Progress Records List */}
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={5} />
       ) : records.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-cream-300 bg-white p-12 text-center">
           <Users className="mx-auto h-12 w-12 text-cream-400" />

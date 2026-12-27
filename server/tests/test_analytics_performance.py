@@ -6,6 +6,7 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import get_redis_client
+from app.db.models.activity import UserActivityDay
 from app.db.models import (
     CompletionStatus,
     Course,
@@ -114,6 +115,11 @@ async def test_leaderboard_hydrates_cached_students_with_one_query(
                 points_awarded=40,
                 completed_at=completed_at,
             ),
+            UserActivityDay(
+                user_id=db_session.test_student1.id,
+                activity_date=datetime.now(timezone.utc).date(),
+                active_seconds=600,
+            ),
         ]
     )
     await db_session.flush()
@@ -149,6 +155,7 @@ async def test_leaderboard_hydrates_cached_students_with_one_query(
     assert statement_count == 1
     assert [item.points for item in response.items] == [80, 40]
     assert [item.tasks_completed for item in response.items] == [1, 1]
+    assert [item.portal_time_seconds for item in response.items] == [600, 0]
     assert await RankingService(db_session).get_student_ranks(
         [db_session.test_student1.id, db_session.test_student2.id]
     ) == {
@@ -264,6 +271,11 @@ async def test_monthly_ranking_excludes_previous_month_points(
                 reason="This month reward",
                 created_at=month_start + timedelta(seconds=3),
             ),
+            UserActivityDay(
+                user_id=db_session.test_student1.id,
+                activity_date=datetime.now(timezone.utc).date(),
+                active_seconds=360,
+            ),
         ]
     )
     await db_session.flush()
@@ -278,12 +290,29 @@ async def test_monthly_ranking_excludes_previous_month_points(
     redis = await get_redis_client()
     leaderboard_key = get_overall_leaderboard_key()
     await redis.delete(leaderboard_key)
-    leaderboard = await RankingService(db_session).get_top_students(limit=2)
+    statement_count = 0
+
+    def count_statement(*_args):
+        nonlocal statement_count
+        statement_count += 1
+
+    event.listen(db_session.bind.sync_engine, "before_cursor_execute", count_statement)
+    try:
+        leaderboard = await RankingService(db_session).get_top_students(limit=2)
+    finally:
+        event.remove(
+            db_session.bind.sync_engine,
+            "before_cursor_execute",
+            count_statement,
+        )
+
+    assert statement_count == 1
     assert [item.student_id for item in leaderboard.items] == [
         db_session.test_student2.id,
         db_session.test_student1.id,
     ]
     assert [item.points for item in leaderboard.items] == [20, 15]
+    assert [item.portal_time_seconds for item in leaderboard.items] == [0, 360]
     assert leaderboard_key.endswith(month_start.strftime("%Y-%m"))
 
 

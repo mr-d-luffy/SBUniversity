@@ -7,7 +7,6 @@ import {
   Clock,
   HelpCircle,
   CheckCircle2,
-  Loader2,
   RefreshCw,
   Trash2,
   Pencil,
@@ -18,6 +17,7 @@ import { Badge, PointsChip } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
 import { ExamIntegrityQueue } from "@/components/features/ExamIntegrityQueue";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface TeacherExam {
   id: string;
@@ -119,17 +119,15 @@ export default function TeacherExamsPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-3">
-        <StatCard value={exams.length} label="Total Managed Exams" />
-        <StatCard value={publishedCount} label="Published Exams" />
-        <StatCard value={draftCount} label="Draft Exams" />
+        <StatCard value={exams.length} label="Total Managed Exams" loading={loading} />
+        <StatCard value={publishedCount} label="Published Exams" loading={loading} />
+        <StatCard value={draftCount} label="Draft Exams" loading={loading} />
       </div>
 
       <ExamIntegrityQueue />
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : error ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-danger">{error}</p>
@@ -188,7 +186,7 @@ export default function TeacherExamsPage() {
                         disabled={processingId === exam.id}
                         onClick={() => void changeExamStatus(exam, "publish")}
                       >
-                        {processingId === exam.id ? <Loader2 size={14} className="animate-spin" /> : "Publish Now"}
+                        {processingId === exam.id ? "Publishing…" : "Publish Now"}
                       </Button>
                     )}
                     {exam.status === "published" && (
@@ -199,7 +197,7 @@ export default function TeacherExamsPage() {
                         disabled={processingId === exam.id}
                         onClick={() => void changeExamStatus(exam, "close")}
                       >
-                        {processingId === exam.id ? <Loader2 size={14} className="animate-spin" /> : "Stop Exam"}
+                        {processingId === exam.id ? "Stopping…" : "Stop Exam"}
                       </Button>
                     )}
                     {exam.status !== "closed" && (
@@ -222,7 +220,7 @@ export default function TeacherExamsPage() {
                       aria-label={`Delete ${exam.title}`}
                       onClick={() => void deleteExam(exam)}
                     >
-                      {processingId === exam.id ? <Loader2 size={14} className="animate-spin" /> : <><Trash2 size={14} /> Delete</>}
+                      {processingId === exam.id ? "Deleting…" : <><Trash2 size={14} /> Delete</>}
                     </Button>
                   </div>
                 </div>

@@ -5,7 +5,6 @@ import {
   Check,
   Circle,
   Eraser,
-  LoaderCircle,
   MessageCircle,
   Minus,
   PenLine,
@@ -27,6 +26,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { api, getDevAuthToken } from "@/lib/api";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
 type Role = "student" | "teacher" | "admin";
 type Tool = "pen" | "eraser" | "line" | "rectangle" | "ellipse";
@@ -703,11 +703,7 @@ export function LiveWhiteboard({ role }: { role: Role }) {
   ];
 
   if (loading) {
-    return (
-      <div className="grid min-h-[60vh] place-items-center text-sm text-slate-500">
-        <span className="flex items-center gap-2"><LoaderCircle className="animate-spin" size={18} /> Loading your classroom…</span>
-      </div>
-    );
+    return <PageSkeleton cards={2} rows={2} />;
   }
 
   return (
@@ -748,8 +744,7 @@ export function LiveWhiteboard({ role }: { role: Role }) {
               disabled={starting}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-green-900 shadow-sm transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {starting ? <LoaderCircle className="animate-spin" size={17} /> : <Presentation size={17} />}
-              {course?.is_live ? "Open Live Classroom" : "Create Live Classroom"}
+              {starting ? "Starting…" : <><Presentation size={17} />{course?.is_live ? "Open Live Classroom" : "Create Live Classroom"}</>}
             </button>
           )}
         </div>
@@ -803,8 +798,7 @@ export function LiveWhiteboard({ role }: { role: Role }) {
                 disabled={joining}
                 className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-green-800 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-900 disabled:cursor-wait disabled:opacity-60"
               >
-                {joining ? <LoaderCircle className="animate-spin" size={17} /> : <UsersRound size={17} />}
-                Join live class
+                {joining ? "Joining…" : <><UsersRound size={17} /> Join live class</>}
               </button>
             ) : canControlBoard && (
               <button
@@ -813,8 +807,7 @@ export function LiveWhiteboard({ role }: { role: Role }) {
                 disabled={starting || !course}
                 className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-green-800 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-900 disabled:cursor-wait disabled:opacity-60"
               >
-                {starting ? <LoaderCircle className="animate-spin" size={17} /> : <Presentation size={17} />}
-                Start live class
+                {starting ? "Starting…" : <><Presentation size={17} /> Start live class</>}
               </button>
             )}
           </div>
@@ -985,7 +978,7 @@ export function LiveWhiteboard({ role }: { role: Role }) {
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-green-800 text-white transition hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Send message"
                 >
-                  {sending ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={16} />}
+                  {sending ? "Sending…" : <Send size={16} />}
                 </button>
               </div>
               <p className="mt-2 px-1 text-[10px] text-slate-400">Messages are deleted automatically after 10 minutes.</p>
