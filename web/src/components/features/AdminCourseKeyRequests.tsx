@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Check, Clipboard, KeyRound, Loader2, RotateCw } from "lucide-react";
+import { Check, Clipboard, KeyRound, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface CourseKeyRequest {
   id: string;
@@ -127,7 +128,7 @@ export function AdminCourseKeyRequests() {
           onClick={() => void loadRequests()}
           disabled={loading}
         >
-          <RotateCw size={15} className={loading ? "animate-spin" : ""} />
+          <RotateCw size={15} />
           Refresh
         </Button>
       </div>
@@ -152,9 +153,7 @@ export function AdminCourseKeyRequests() {
       </div>
 
       {loading ? (
-        <div className="flex h-48 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-7 w-7 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : loadError ? (
         <Card className="p-8 text-center">
           <p role="alert" className="text-sm text-danger">{loadError}</p>
@@ -222,12 +221,7 @@ export function AdminCourseKeyRequests() {
                       disabled={reviewingId === request.id}
                       onClick={() => void reviewRequest(request, "approve")}
                     >
-                      {reviewingId === request.id ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <Check size={14} />
-                      )}
-                      Approve
+                      {reviewingId === request.id ? "Processing…" : <><Check size={14} /> Approve</>}
                     </Button>
                     <Button
                       type="button"
@@ -236,7 +230,7 @@ export function AdminCourseKeyRequests() {
                       disabled={reviewingId === request.id}
                       onClick={() => void reviewRequest(request, "reject")}
                     >
-                      Reject
+                      {reviewingId === request.id ? "Processing…" : "Reject"}
                     </Button>
                   </>
                 )}

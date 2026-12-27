@@ -11,12 +11,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
-  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import clsx from "clsx";
 import { api, getDevAuthToken } from "@/lib/api";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
 interface QuestionOption {
   id: string;
@@ -239,7 +239,13 @@ export default function ExamRunnerPage({ params }: { params: Promise<{ id: strin
   }, [attemptId, loading, handleIntegrityViolation]);
 
   if (loading) {
-    return <div className="grid min-h-screen place-items-center bg-cream-50"><Loader2 className="h-8 w-8 animate-spin text-green-700" aria-label="Starting exam" /></div>;
+    return (
+      <main className="min-h-screen bg-cream-50 p-4 sm:p-6">
+        <div className="mx-auto max-w-5xl">
+          <PageSkeleton cards={0} rows={2} />
+        </div>
+      </main>
+    );
   }
   if (loadError || !attemptId || questions.length === 0) {
     return (

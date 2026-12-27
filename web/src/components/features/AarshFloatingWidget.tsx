@@ -200,12 +200,12 @@ export function AarshFloatingWidget({ userName }: { userName: string }) {
 
           {/* Quick Preset Prompts */}
           <div className="border-t border-cream-200 bg-cream-100/50 p-2">
-            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex flex-wrap gap-1.5 pb-1">
               {PRESET_PROMPTS.map((p) => (
                 <button
                   key={p}
                   onClick={() => handleSend(p)}
-                  className="shrink-0 rounded-full border border-cream-300 bg-white px-2.5 py-1 text-[11px] font-medium text-green-900 transition-colors hover:bg-cream-200"
+                  className="max-w-full whitespace-normal rounded-full border border-cream-300 bg-white px-2.5 py-1 text-left text-[11px] font-medium text-green-900 transition-colors hover:bg-cream-200"
                 >
                   {p}
                 </button>

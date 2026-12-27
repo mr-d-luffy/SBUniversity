@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, Play, RotateCw } from "lucide-react";
+import { ExternalLink, Play, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface WatchedRange {
   start: number;
@@ -134,11 +135,13 @@ export function YoutubeVideoTracker({
   initialProgress,
   trackProgress = true,
   onProgress,
+  onWatchHeartbeat,
 }: {
   videoUrl: string;
   initialProgress: number;
   trackProgress?: boolean;
   onProgress: (progress: number, durationSeconds: number) => void;
+  onWatchHeartbeat?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rangesRef = useRef<WatchedRange[]>([]);
@@ -146,35 +149,50 @@ export function YoutubeVideoTracker({
   const lastReportedRef = useRef(Math.floor(initialProgress / 5) * 5);
   const initialProgressRef = useRef(initialProgress);
   const onProgressRef = useRef(onProgress);
+  const onWatchHeartbeatRef = useRef(onWatchHeartbeat);
   onProgressRef.current = onProgress;
+  onWatchHeartbeatRef.current = onWatchHeartbeat;
   const [progress, setProgress] = useState(initialProgress);
   const [error, setError] = useState<string | null>(null);
+  const [playerReloadKey, setPlayerReloadKey] = useState(0);
   const videoId = getVideoId(videoUrl);
 
   useEffect(() => {
-    if (!videoId || !containerRef.current) return;
+    const container = containerRef.current;
+    if (!videoId || !container) return;
+    const playerMount = document.createElement("div");
+    playerMount.className = "h-full w-full";
+    container.replaceChildren(playerMount);
     let player: YoutubePlayer | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
     let disposed = false;
 
     void loadYoutubeApi()
       .then(() => {
-        if (disposed || !containerRef.current || !window.YT) return;
-        player = new window.YT.Player(containerRef.current, {
+        if (disposed || !window.YT) return;
+        player = new window.YT.Player(playerMount, {
           videoId,
           playerVars: { origin: window.location.origin, rel: 0 },
           events: {
             onReady: () => {
-              if (!player || !trackProgress) return;
+              if (!player) return;
+              let lastWatchHeartbeatAt = 0;
               timer = setInterval(() => {
                 if (!player || !window.YT || player.getPlayerState() !== window.YT.PlayerState.PLAYING) {
                   previousSampleRef.current = null;
+                  lastWatchHeartbeatAt = 0;
                   return;
                 }
 
+                const sampledAt = Date.now();
+                if (!lastWatchHeartbeatAt || sampledAt - lastWatchHeartbeatAt >= 30_000) {
+                  lastWatchHeartbeatAt = sampledAt;
+                  onWatchHeartbeatRef.current?.();
+                }
+                if (!trackProgress) return;
+
                 const time = player.getCurrentTime();
                 const duration = player.getDuration();
-                const sampledAt = Date.now();
                 const previous = previousSampleRef.current;
                 if (previous) {
                   const elapsed = (sampledAt - previous.sampledAt) / 1000;
@@ -215,8 +233,9 @@ export function YoutubeVideoTracker({
       disposed = true;
       if (timer) clearInterval(timer);
       player?.destroy();
+      container.replaceChildren();
     };
-  }, [trackProgress, videoId]);
+  }, [playerReloadKey, trackProgress, videoId]);
 
   if (!videoId) {
     return <p className="mt-3 text-sm text-danger">This video link is not a supported YouTube URL.</p>;
@@ -226,6 +245,23 @@ export function YoutubeVideoTracker({
     <div className="mt-3 space-y-2">
       <div className="aspect-video w-full max-w-full overflow-hidden rounded-lg bg-black">
         <div ref={containerRef} className="h-full w-full" />
+      </div>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          aria-label="Reload video player"
+          title="Reload only this video player"
+          onClick={() => {
+            previousSampleRef.current = null;
+            setError(null);
+            setPlayerReloadKey((key) => key + 1);
+          }}
+        >
+          <RotateCw size={13} aria-hidden />
+          Reload video
+        </Button>
       </div>
       {trackProgress && (
         <>
@@ -259,6 +295,7 @@ export function YoutubePlaylistTracker({
   playlistUrl,
   videoStates,
   onProgress,
+  onWatchHeartbeat,
   onSubmit,
   onVideoIds,
   submittingVideoId,
@@ -266,6 +303,7 @@ export function YoutubePlaylistTracker({
   playlistUrl: string;
   videoStates: Record<string, PlaylistVideoState>;
   onProgress: (videoId: string, progress: number, durationSeconds: number) => void;
+  onWatchHeartbeat?: () => void;
   onSubmit: (videoId: string, title: string) => void;
   onVideoIds: (videoIds: string[]) => void;
   submittingVideoId?: string | null;
@@ -281,9 +319,11 @@ export function YoutubePlaylistTracker({
   const lastReportedRef = useRef<Record<string, number>>({});
   const initialProgressRef = useRef<Record<string, number>>({});
   const onProgressRef = useRef(onProgress);
+  const onWatchHeartbeatRef = useRef(onWatchHeartbeat);
   const onVideoIdsRef = useRef(onVideoIds);
   const videoStatesRef = useRef(videoStates);
   onProgressRef.current = onProgress;
+  onWatchHeartbeatRef.current = onWatchHeartbeat;
   onVideoIdsRef.current = onVideoIds;
   videoStatesRef.current = videoStates;
   const [videoIds, setVideoIds] = useState<string[]>([]);
@@ -323,6 +363,7 @@ export function YoutubePlaylistTracker({
     let timeout: number | undefined;
     let disposed = false;
     let trackingStarted = false;
+    let lastWatchHeartbeatAt = 0;
 
     setLoadingPlaylist(true);
     setError(null);
@@ -367,14 +408,19 @@ export function YoutubePlaylistTracker({
               player.getPlayerState() !== window.YT.PlayerState.PLAYING
             ) {
               previousSampleRef.current = null;
+              lastWatchHeartbeatAt = 0;
               return;
             }
 
+            const sampledAt = Date.now();
+            if (!lastWatchHeartbeatAt || sampledAt - lastWatchHeartbeatAt >= 30_000) {
+              lastWatchHeartbeatAt = sampledAt;
+              onWatchHeartbeatRef.current?.();
+            }
             const currentVideoId = player.getVideoData().video_id || activeVideoIdRef.current;
             if (!currentVideoId) return;
             const time = player.getCurrentTime();
             const duration = player.getDuration();
-            const sampledAt = Date.now();
             const previous = previousSampleRef.current;
             if (previous?.videoId === currentVideoId) {
               const elapsed = (sampledAt - previous.sampledAt) / 1000;
@@ -493,9 +539,10 @@ export function YoutubePlaylistTracker({
         </div>
       ) : null}
       {loadRequested && loadingPlaylist && (
-        <p className="flex items-center gap-2 text-xs text-ink-muted" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading playlist videos…
-        </p>
+        <div className="space-y-2" aria-busy="true" aria-label="Loading playlist videos">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
       )}
       {videoIds.length > 0 && (
         <ol className="max-h-80 divide-y divide-cream-200 overflow-y-auto rounded-lg border border-cream-200">

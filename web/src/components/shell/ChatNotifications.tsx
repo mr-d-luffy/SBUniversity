@@ -5,6 +5,7 @@ import { Bell, Check, Clipboard, KeyRound, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface ChatConversation {
   id: string;
@@ -360,7 +361,10 @@ export function ChatNotifications({ role }: { role: "student" | "teacher" | "adm
 
           <div className="max-h-80 overflow-y-auto p-2">
             {!loaded ? (
-              <p className="px-3 py-5 text-center text-sm text-ink-muted">Loading notifications…</p>
+              <div className="space-y-2 p-2" aria-busy="true" aria-label="Loading notifications">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </div>
             ) : (
               <>
                 {approvedCourseKeys.map((request) => (

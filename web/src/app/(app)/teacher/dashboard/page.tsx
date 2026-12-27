@@ -9,7 +9,6 @@ import {
   ClipboardCheck,
   Plus,
   ArrowRight,
-  Loader2,
   Presentation,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +19,7 @@ import LearningStreak from "@/components/features/LearningStreak";
 import StudyTimeChart from "@/components/features/StudyTimeChart";
 import { ActivityDataProvider } from "@/components/features/ActivityDataProvider";
 import { StudentPresence } from "@/components/features/StudentPresence";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface TeacherDashboardResponse {
   my_courses: {
@@ -182,21 +182,25 @@ export default function TeacherDashboard() {
           value={coursesCount}
           label="Assigned Courses"
           hint="Active curriculum"
+          loading={loading}
         />
         <StatCard
           value={examsCount}
           label="Published Exams"
           hint="Auto-evaluated"
+          loading={loading}
         />
         <StatCard
           value={pendingApprovals}
           label="Awaiting Approval"
           hint={pendingApprovals > 0 ? "Action required" : "All reviewed"}
+          loading={loading}
         />
         <StatCard
           value={`${passRate}%`}
           label="Average Pass Rate"
           hint="Automated exam results"
+          loading={loading}
         />
       </div>
 
@@ -230,8 +234,10 @@ export default function TeacherDashboard() {
             </div>
 
             {loading ? (
-              <div className="flex h-36 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-green-700" />
+              <div className="space-y-3 py-3" aria-busy="true" aria-label="Loading exam list">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
               </div>
             ) : exams.length === 0 ? (
               <div className="py-6 text-center text-xs text-ink-muted">
@@ -285,8 +291,9 @@ export default function TeacherDashboard() {
             </div>
 
             {loading ? (
-              <div className="flex h-24 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-green-700" />
+              <div className="space-y-3 py-3" aria-busy="true" aria-label="Loading teaching courses">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
               </div>
             ) : data?.my_courses?.length === 0 ? (
               <p className="py-4 text-center text-xs text-ink-muted">No courses currently assigned.</p>

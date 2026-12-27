@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth, useUser } from "@clerk/nextjs";
 import {
-  
   BookOpen,
   CheckCircle2,
   Clock,
@@ -12,12 +11,12 @@ import {
   IdCard,
   Megaphone,
   Sparkles,
-  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, StatCard } from "@/components/ui/Card";
 import { PointsChip, Badge } from "@/components/ui/Badge";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 import StudyTimeChart from "@/components/features/StudyTimeChart";
 import LearningStreak from "@/components/features/LearningStreak";
 import { ActivityDataProvider } from "@/components/features/ActivityDataProvider";
@@ -180,21 +179,25 @@ export default function StudentDashboard() {
           value={`${totalPoints} pts`}
           label="Total Task Points"
           hint="Awarded automatically on completion"
+          loading={loading}
         />
         <StatCard
           value={currentRank}
           label="University Rank"
           hint="Live Task Point standing"
+          loading={loading}
         />
         <StatCard
           value={openTasksList.length}
           label="Pending Tasks"
           hint="Ready for submission"
+          loading={loading}
         />
         <StatCard
           value={certsCount}
           label="Course Certificates"
           hint="Verified digital credentials"
+          loading={loading}
         />
       </div>
 
@@ -221,8 +224,11 @@ export default function StudentDashboard() {
             </div>
 
             {loading ? (
-              <div className="flex h-32 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-green-700" />
+              <div className="space-y-3 py-3" aria-busy="true" aria-label="Loading course progress">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-2.5 w-full rounded-full" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-2.5 w-full rounded-full" />
               </div>
             ) : coursesList.length === 0 ? (
               <p className="py-6 text-center text-xs text-ink-muted">
@@ -286,8 +292,10 @@ export default function StudentDashboard() {
             </div>
 
             {loading ? (
-              <div className="flex h-32 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-green-700" />
+              <div className="space-y-3 py-3" aria-busy="true" aria-label="Loading open tasks">
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
               </div>
             ) : openTasksList.length === 0 ? (
               <div className="py-6 text-center text-xs text-ink-muted">

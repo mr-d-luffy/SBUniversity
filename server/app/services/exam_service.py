@@ -41,7 +41,7 @@ from app.schemas.exam import (
 )
 from app.services.certificate_service import CertificateService
 from app.services.course_access_service import is_course_unlocked
-from app.services.pdf_service import PDFService
+from app.services.pdf_service import PDFService, render_pdf_in_threadpool
 from app.services.ranking_service import RankingService
 from app.services.storage_service import StorageService
 from app.services.task_service import TaskService
@@ -805,7 +805,8 @@ class ExamService:
         exam = result.exam
         course = exam.course
 
-        pdf_bytes = PDFService.render_result_pdf(
+        pdf_bytes = await render_pdf_in_threadpool(
+            PDFService.render_result_pdf,
             student_name=student_name,
             student_code=student_code,
             exam_title=exam.title,

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useActivityData } from "@/components/features/ActivityDataProvider";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 type RangeDays = 7 | 14 | 30;
 function parseLocalDay(value: string) {
@@ -12,7 +13,7 @@ function parseLocalDay(value: string) {
 
 export default function StudyTimeChart() {
   const [range, setRange] = useState<RangeDays>(7);
-  const { activity } = useActivityData();
+  const { activity, error } = useActivityData();
 
   const days = useMemo(() => (activity?.days ?? []).slice(-range).map((day) => ({ ...day, parsed: parseLocalDay(day.date) })), [activity, range]);
   const maxMinutes = Math.max(60, ...days.map((day) => day.seconds / 60));
@@ -24,7 +25,7 @@ export default function StudyTimeChart() {
   };
   const dateRange = days.length
     ? `${days[0].parsed.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${days.at(-1)!.parsed.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
-    : "Loading activity…";
+    : "No study data yet";
   const todayKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
 
   return (
@@ -32,7 +33,13 @@ export default function StudyTimeChart() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-heading text-lg font-bold text-white">Time Spent</h2>
-          <p className="mt-0.5 text-sm text-slate-300">{dateRange}</p>
+          {activity ? (
+            <p className="mt-0.5 text-sm text-slate-300">{dateRange}</p>
+          ) : error ? (
+            <p className="mt-0.5 text-sm text-rose-300" role="alert">{error}</p>
+          ) : (
+            <Skeleton className="mt-2 h-4 w-36 bg-slate-600" />
+          )}
         </div>
         <label className="relative flex min-h-10 shrink-0 items-center rounded-xl border border-slate-600 bg-slate-700/60 pl-3 pr-9 text-sm text-slate-100 focus-within:ring-2 focus-within:ring-orange-400">
           <span className="sr-only">Time period</span>
@@ -52,7 +59,7 @@ export default function StudyTimeChart() {
             {[0, 1, 2, 3, 4].map((line) => <div key={line} className="border-t border-dashed border-slate-500/60" />)}
           </div>
           <div className="relative flex h-full items-stretch justify-around gap-1 border-b border-slate-500/80 px-1">
-            {days.map(({ date, seconds, parsed }) => {
+            {activity ? days.map(({ date, seconds, parsed }) => {
               const active = date === todayKey;
               const height = Math.min(100, (seconds / 60 / axisMax) * 100);
               return (
@@ -68,11 +75,29 @@ export default function StudyTimeChart() {
                   <span className={`h-5 pt-1 text-xs ${active ? "font-semibold text-orange-300" : "text-slate-300"}`}>{range === 7 ? parsed.getDate() : parsed.toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</span>
                 </div>
               );
-            })}
+            }) : error ? (
+              <p className="m-auto text-center text-xs text-rose-300" role="status">Study time chart unavailable.</p>
+            ) : Array.from({ length: range }, (_, index) => (
+              <div key={`loading-${index}`} className="flex min-w-0 flex-1 flex-col items-center justify-end">
+                <div className="flex h-[calc(100%-20px)] w-full items-end justify-center">
+                  <Skeleton
+                    className="w-[min(100%,28px)] rounded-t-xl bg-slate-600"
+                    style={{ height: `${[34, 52, 43, 74, 58, 88, 65][index % 7]}%` }}
+                  />
+                </div>
+                <Skeleton className="mt-1 h-3 w-4 bg-slate-600" />
+              </div>
+            ))}
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-slate-300"><span className="font-semibold text-white">Today: {formatTime(today)}</span><span className="ml-2 text-slate-400">Live while visible</span></p>
+      {activity ? (
+        <p className="mt-2 text-[11px] text-slate-300"><span className="font-semibold text-white">Today: {formatTime(today)}</span><span className="ml-2 text-slate-400">Live while visible</span></p>
+      ) : error ? (
+        <p className="mt-2 text-[11px] text-rose-300">Study time summary unavailable.</p>
+      ) : (
+        <Skeleton className="mt-2 h-3 w-36 bg-slate-600" />
+      )}
     </section>
   );
 }

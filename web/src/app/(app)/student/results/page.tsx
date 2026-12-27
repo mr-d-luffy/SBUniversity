@@ -10,13 +10,13 @@ import {
   XCircle,
   Clock,
   Trophy,
-  Loader2,
 } from "lucide-react";
 import { PageHeader, Card, StatCard } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, downloadAndOpenPdf, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface ApiResult {
   id: string;
@@ -101,17 +101,15 @@ export default function StudentResultsPage() {
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 lg:grid-cols-4">
-        <StatCard value={totalExams} label="Exams Taken" />
-        <StatCard value={passedExams} label="Exams Passed" hint={`${passRate}% pass record`} />
-        <StatCard value={`${avgPercentage}%`} label="Average Score" />
-        <StatCard value={passedExams > 0 ? "A+" : "-"} label="Top Grade Earned" />
+        <StatCard value={totalExams} label="Exams Taken" loading={loading} />
+        <StatCard value={passedExams} label="Exams Passed" hint={`${passRate}% pass record`} loading={loading} />
+        <StatCard value={`${avgPercentage}%`} label="Average Score" loading={loading} />
+        <StatCard value={passedExams > 0 ? "A+" : "-"} label="Top Grade Earned" loading={loading} />
       </div>
 
       {/* Results List */}
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : results.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-cream-300 bg-white p-6 text-center shadow-sm sm:p-12">
           <FileCheck className="mx-auto h-12 w-12 text-cream-400" />
@@ -191,9 +189,7 @@ export default function StudentResultsPage() {
                     disabled={downloadingId === res.id}
                   >
                     {downloadingId === res.id ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin mr-1.5" /> Generating...
-                      </>
+                      "Generating…"
                     ) : (
                       <>
                         <Download size={14} /> Download PDF (New Tab)

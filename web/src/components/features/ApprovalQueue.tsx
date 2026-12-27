@@ -7,13 +7,13 @@ import { Card } from "@/components/ui/Card";
 import { PointsChip } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 import {
   Check,
   X,
   ExternalLink,
   FileText,
   CheckCircle2,
-  Loader2,
 } from "lucide-react";
 
 export interface PendingTaskReview {
@@ -95,11 +95,7 @@ export function ApprovalQueue({ initial }: { initial?: PendingTaskReview[] }) {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-        <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-      </div>
-    );
+    return <SkeletonList rows={3} />;
   }
 
   if (loadError) {
@@ -195,13 +191,7 @@ export function ApprovalQueue({ initial }: { initial?: PendingTaskReview[] }) {
                 onClick={() => decide(s, true)}
                 disabled={processingId === s.id}
               >
-                {processingId === s.id ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <>
-                    <Check size={14} /> Approve (+{pointsAvailable} pts)
-                  </>
-                )}
+                {processingId === s.id ? "Processing…" : <><Check size={14} /> Approve (+{pointsAvailable} pts)</>}
               </Button>
             </div>
           </Card>

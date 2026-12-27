@@ -148,7 +148,7 @@ export default function AboutPage() {
             <div><p className="text-xs font-bold uppercase tracking-wide text-green-700">SiliconBrains Software &amp; Technology Division</p><h2 className="mt-1 font-heading text-2xl font-bold text-green-900">Software License Agreement</h2></div>
             <p className="rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-ink-muted">Version 1.0 · Effective 18 October 2026</p>
           </div>
-          <pre className="mt-5 overflow-x-auto whitespace-pre-wrap break-words font-sans text-sm leading-7 text-ink-muted">{licenseText}</pre>
+          <pre className="mt-5 whitespace-pre-wrap break-words font-sans text-sm leading-7 text-ink-muted">{licenseText}</pre>
         </section>
 
         <section id="terms" className="mt-8 scroll-mt-24 rounded-2xl border border-cream-300 bg-white p-5 shadow-sm sm:p-8">

@@ -1,14 +1,27 @@
 import clsx from "clsx";
 import type { HTMLAttributes } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return <div className={clsx("motion-card min-w-0 rounded-xl border border-cream-300 bg-white p-5 shadow-sm", className)} {...rest} />;
 }
 
-export function StatCard({ value, label, hint }: { value: string | number; label: string; hint?: string }) {
+export function StatCard({
+  value,
+  label,
+  hint,
+  loading = false,
+}: {
+  value: string | number;
+  label: string;
+  hint?: string;
+  loading?: boolean;
+}) {
   return (
-    <Card>
-      <p className="font-heading text-2xl font-bold text-green-700 sm:text-3xl">{value}</p>
+    <Card aria-busy={loading}>
+      <div className="font-heading text-2xl font-bold text-green-700 sm:text-3xl">
+        {loading ? <Skeleton className="h-8 w-16 sm:h-9" /> : value}
+      </div>
       <p className="mt-1 text-sm text-ink-muted">{label}</p>
       {hint && <p className="mt-2 text-xs text-ink-muted">{hint}</p>}
     </Card>

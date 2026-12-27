@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { Badge, PointsChip } from "@/components/ui/Badge";
@@ -14,7 +14,6 @@ import {
   Link as LinkIcon,
   Send,
   X,
-  Loader2,
   AlertCircle,
   Play,
   BookOpen,
@@ -25,6 +24,7 @@ import {
   YoutubePlaylistTracker,
   YoutubeVideoTracker,
 } from "@/components/features/YoutubeVideoTracker";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 export interface TaskItem {
   id: string;
@@ -59,6 +59,10 @@ const label = {
   done: "Completed & Awarded",
 };
 
+function localDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 export function TaskList({ initial }: { initial?: TaskItem[] }) {
   const { getToken } = useAuth();
   const toast = useToast();
@@ -78,6 +82,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
   const [activeVideoTaskId, setActiveVideoTaskId] = useState<string | null>(null);
   const [videoProgressError, setVideoProgressError] = useState<string | null>(null);
   const [submittingPlaylistVideo, setSubmittingPlaylistVideo] = useState<string | null>(null);
+  const presenceSendingRef = useRef(false);
 
   const resolveToken = useCallback(async () => {
     let token = await getToken();
@@ -177,6 +182,28 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
     },
     [resolveToken],
   );
+
+  const reportLecturePresence = useCallback(() => {
+    if (document.visibilityState !== "visible" || presenceSendingRef.current) return;
+    presenceSendingRef.current = true;
+    void (async () => {
+      try {
+        const token = await resolveToken();
+        await api<void>("/activity/time", token ?? undefined, {
+          method: "POST",
+          body: JSON.stringify({
+            activity_date: localDate(new Date()),
+            seconds: 0,
+            presence: true,
+          }),
+        });
+      } catch (error) {
+        console.error("Failed to refresh lecture presence:", error);
+      } finally {
+        presenceSendingRef.current = false;
+      }
+    })();
+  }, [resolveToken]);
 
   const handlePlaylistVideoSubmit = useCallback(
     async (task: TaskItem, videoId: string, videoTitle: string) => {
@@ -317,9 +344,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
       </div>
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={4} />
       ) : loadError ? (
         <Card className="p-5 text-center sm:p-8">
           <p className="text-sm text-danger">{loadError}</p>
@@ -416,7 +441,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
                     <div className="mt-2">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant={activeVideoTaskId === t.id ? "secondary" : "primary"}
                         size="sm"
                         onClick={() =>
                           setActiveVideoTaskId((activeId) => activeId === t.id ? null : t.id)
@@ -434,6 +459,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
                           videoUrl={t.resource_url}
                           initialProgress={t.my_video_progress ?? 0}
                           trackProgress={status === "open"}
+                          onWatchHeartbeat={reportLecturePresence}
                           onProgress={(progress, duration) =>
                             reportVideoProgress(t.id, progress, duration)
                           }
@@ -450,6 +476,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
                     <div className="mt-2">
                       <YoutubePlaylistTracker
                         playlistUrl={t.resource_url}
+                        onWatchHeartbeat={reportLecturePresence}
                         videoStates={Object.fromEntries(
                           (t.my_playlist_progress ?? []).map((state) => [
                             state.video_id,
@@ -605,15 +632,7 @@ export function TaskList({ initial }: { initial?: TaskItem[] }) {
                   Cancel
                 </button>
                 <Button type="submit" variant="primary" size="sm" disabled={isSubmitting} className="w-full justify-center sm:w-auto">
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin mr-1.5" /> Submitting...
-                    </>
-                  ) : (
-                    <>
-                      <Send size={14} /> Submit Task
-                    </>
-                  )}
+                  {isSubmitting ? "Submitting…" : <><Send size={14} /> Submit Task</>}
                 </Button>
               </div>
             </form>

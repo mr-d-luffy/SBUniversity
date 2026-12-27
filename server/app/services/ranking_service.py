@@ -115,6 +115,7 @@ class RankingService:
                 course_id=course_id,
                 limit=limit,
                 since=month_start,
+                include_portal_time=True,
             )
             items = [
                 RankedStudentItem(
@@ -124,6 +125,7 @@ class RankingService:
                     avatar_url=avatar,
                     points=int(points),
                     tasks_completed=int(tasks_completed),
+                    portal_time_seconds=int(portal_time),
                 )
                 for rank, (
                     student_id,
@@ -132,16 +134,8 @@ class RankingService:
                     points,
                     tasks_completed,
                     _,
+                    portal_time,
                 ) in enumerate(db_top, start=1)
-            ]
-            portal_time = await self._get_portal_time(
-                [item.student_id for item in items], month_start
-            )
-            items = [
-                item.model_copy(
-                    update={"portal_time_seconds": portal_time.get(item.student_id, 0)}
-                )
-                for item in items
             ]
             return LeaderboardResponse(
                 updated_at=datetime.now(timezone.utc),
@@ -172,7 +166,7 @@ class RankingService:
                         "Skipping invalid student ID in leaderboard: %s", m_id
                     )
 
-            summaries = await self.task_repo.get_student_points_summaries(
+            summaries = await self.task_repo.get_student_leaderboard_summaries(
                 member_ids, since=month_start
             )
             for rank_idx, m_id in enumerate(top_member_ids, start=1):
@@ -182,7 +176,7 @@ class RankingService:
                     continue
                 summary = summaries.get(student_id)
                 if summary:
-                    name, avatar, points, tasks_completed = summary
+                    name, avatar, points, tasks_completed, portal_time = summary
                     if points > 0:
                         items.append(
                             RankedStudentItem(
@@ -192,16 +186,28 @@ class RankingService:
                                 avatar_url=avatar,
                                 points=points,
                                 tasks_completed=tasks_completed,
+                                portal_time_seconds=portal_time,
                             )
                         )
 
         # If Redis was empty or cold, fall back to SQL and seed Redis
         if not items:
             db_top = await self.task_repo.get_top_students_sql(
-                course_id=course_id, limit=limit, since=month_start
+                course_id=course_id,
+                limit=limit,
+                since=month_start,
+                include_portal_time=True,
             )
             redis_scores = {}
-            for rank_idx, (s_id, name, avatar, pts, cnt, last_comp) in enumerate(db_top, start=1):
+            for rank_idx, (
+                s_id,
+                name,
+                avatar,
+                pts,
+                cnt,
+                last_comp,
+                portal_time,
+            ) in enumerate(db_top, start=1):
                 items.append(
                     RankedStudentItem(
                         rank=rank_idx,
@@ -210,6 +216,7 @@ class RankingService:
                         avatar_url=avatar,
                         points=int(pts),
                         tasks_completed=int(cnt),
+                        portal_time_seconds=int(portal_time),
                     )
                 )
                 redis_scores[str(s_id)] = compute_leaderboard_score(int(pts), last_comp)
@@ -219,15 +226,6 @@ class RankingService:
                 except Exception as e:
                     logger.warning("Redis leaderboard seed failed: %s", e)
 
-        portal_time = await self._get_portal_time(
-            [item.student_id for item in items], month_start
-        )
-        items = [
-            item.model_copy(
-                update={"portal_time_seconds": portal_time.get(item.student_id, 0)}
-            )
-            for item in items
-        ]
         return LeaderboardResponse(
             updated_at=datetime.now(timezone.utc),
             scope=scope,
@@ -326,7 +324,7 @@ class RankingService:
         redis = await get_redis_client()
         await redis.delete(key)
         redis_scores = {}
-        for s_id, _, _, pts, _, last_comp in db_top:
+        for s_id, _, _, pts, _, last_comp, _ in db_top:
             redis_scores[str(s_id)] = compute_leaderboard_score(int(pts), last_comp)
         if redis_scores:
             await redis.zadd(key, redis_scores)

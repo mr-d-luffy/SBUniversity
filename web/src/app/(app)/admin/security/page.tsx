@@ -5,6 +5,7 @@ import { useAuth } from "@clerk/nextjs";
 import { Activity, Clock3, RefreshCw, ShieldAlert, Users, ShieldCheck, TrendingUp, Zap } from "lucide-react";
 import { PageHeader } from "@/components/ui/Card";
 import { api, getDevAuthToken } from "@/lib/api";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 type EventItem = {
   id: string;
@@ -134,7 +135,7 @@ export default function AdminSecurityPage() {
           <select aria-label="Activity time range" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} className="min-h-11 rounded-xl border border-cream-300 bg-white px-3 text-sm text-green-900 outline-none focus:ring-2 focus:ring-green-600">
             <option value={15}>Last 15 min</option><option value={60}>Last hour</option><option value={1440}>Last 24 hours</option><option value={10080}>Last 7 days</option>
           </select>
-          <button onClick={() => void refresh(true)} aria-label="Refresh activity" className="grid h-11 w-11 place-items-center rounded-xl border border-cream-300 bg-white text-green-800 hover:bg-cream-100"><RefreshCw size={17} className={loading ? "animate-spin" : ""} /></button>
+          <button onClick={() => void refresh(true)} aria-label="Refresh activity" className="grid h-11 w-11 place-items-center rounded-xl border border-cream-300 bg-white text-green-800 hover:bg-cream-100"><RefreshCw size={17} /></button>
         </div>
       } />
 
@@ -225,5 +226,8 @@ function StatusLegend({ color, label, count }: { color: string; label: string; c
 }
 
 function EmptyAnalysis({ loading }: { loading: boolean }) {
-  return <div className="mt-6 grid min-h-40 place-items-center rounded-xl border border-dashed border-cream-300 bg-cream-50 text-center"><div><ShieldCheck size={24} className="mx-auto text-green-700" /><p className="mt-2 text-sm font-semibold text-green-950">{loading ? "Loading route signals…" : "No route activity yet"}</p><p className="mt-1 text-xs text-ink-muted">Route patterns appear here as events arrive.</p></div></div>;
+  if (loading) {
+    return <Skeleton className="mt-6 h-40 w-full rounded-xl" />;
+  }
+  return <div className="mt-6 grid min-h-40 place-items-center rounded-xl border border-dashed border-cream-300 bg-cream-50 text-center"><div><ShieldCheck size={24} className="mx-auto text-green-700" /><p className="mt-2 text-sm font-semibold text-green-950">No route activity yet</p><p className="mt-1 text-xs text-ink-muted">Route patterns appear here as events arrive.</p></div></div>;
 }

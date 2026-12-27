@@ -2,13 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import {
-  
-  Loader2,
-} from "lucide-react";
 import { PageHeader, Card, StatCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { api, getDevAuthToken } from "@/lib/api";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface OverviewAnalytics {
   total_students: number;
@@ -106,30 +103,34 @@ export default function AdminAnalyticsPage() {
           value={registeredStudents}
           label="Enrolled Students"
           hint="From database registry"
+          loading={loading}
         />
         <StatCard
           value={totalSubmissions}
           label="Total Exam Submissions"
           hint="Evaluated by exam engine"
+          loading={loading}
         />
         <StatCard
           value={passRate}
           label="Overall Pass Rate"
           hint="Across all courses"
+          loading={loading}
         />
         <StatCard
           value={totalPoints}
           label="Total Task Points Awarded"
           hint="Live leaderboard driver"
+          loading={loading}
         />
       </div>
 
       {/* Tabs */}
-      <div className="-mx-1 flex gap-2 overflow-x-auto border-b border-cream-300 px-1 pb-2">
+      <div className="grid grid-cols-2 gap-2 border-b border-cream-300 pb-2 sm:flex sm:flex-wrap">
         <button
           onClick={() => setActiveTab("overview")}
           aria-pressed={activeTab === "overview"}
-          className={`min-h-11 shrink-0 rounded-lg px-4 text-xs font-semibold transition-colors ${
+          className={`min-h-11 min-w-0 rounded-lg px-2 text-center text-xs font-semibold leading-tight transition-colors sm:px-4 ${
             activeTab === "overview"
               ? "bg-green-700 text-cream-50"
               : "bg-white text-green-700 hover:bg-cream-100"
@@ -140,7 +141,7 @@ export default function AdminAnalyticsPage() {
         <button
           onClick={() => setActiveTab("faculty")}
           aria-pressed={activeTab === "faculty"}
-          className={`min-h-11 shrink-0 rounded-lg px-4 text-xs font-semibold transition-colors ${
+          className={`min-h-11 min-w-0 rounded-lg px-2 text-center text-xs font-semibold leading-tight transition-colors sm:px-4 ${
             activeTab === "faculty"
               ? "bg-green-700 text-cream-50"
               : "bg-white text-green-700 hover:bg-cream-100"
@@ -151,7 +152,7 @@ export default function AdminAnalyticsPage() {
         <button
           onClick={() => setActiveTab("students")}
           aria-pressed={activeTab === "students"}
-          className={`min-h-11 shrink-0 rounded-lg px-4 text-xs font-semibold transition-colors ${
+          className={`min-h-11 min-w-0 rounded-lg px-2 text-center text-xs font-semibold leading-tight transition-colors sm:px-4 ${
             activeTab === "students"
               ? "bg-green-700 text-cream-50"
               : "bg-white text-green-700 hover:bg-cream-100"
@@ -162,9 +163,7 @@ export default function AdminAnalyticsPage() {
       </div>
 
       {loading ? (
-        <div className="flex h-56 items-center justify-center rounded-2xl border border-cream-300 bg-white shadow-sm">
-          <Loader2 className="h-8 w-8 animate-spin text-green-700" />
-        </div>
+        <SkeletonList rows={3} />
       ) : activeTab === "overview" ? (
         <div className="grid gap-6 lg:grid-cols-12">
           <Card className="min-w-0 p-4 space-y-4 sm:p-6 lg:col-span-8">
@@ -225,73 +224,115 @@ export default function AdminAnalyticsPage() {
           </Card>
         </div>
       ) : activeTab === "faculty" ? (
-        <div className="max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="bg-cream-100 text-xs font-semibold uppercase text-green-900">
-              <tr>
-                <th className="px-3 py-3.5 sm:px-5">Faculty Member</th>
-                <th className="px-3 py-3.5 sm:px-5">Courses</th>
-                <th className="px-3 py-3.5 sm:px-5">Exams</th>
-                <th className="px-3 py-3.5 sm:px-5">Submissions</th>
-                <th className="px-3 py-3.5 sm:px-5">Pass Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-cream-200">
-              {teachers.length === 0 ? (
+        <>
+          <div className="space-y-3 md:hidden">
+            {teachers.length === 0 ? (
+              <Card className="p-5 text-center text-sm text-ink-muted">
+                No faculty performance data found.
+              </Card>
+            ) : (
+              teachers.map((teacher) => (
+                <Card key={teacher.teacher_id} className="min-w-0 p-4">
+                  <h3 className="break-words font-semibold text-green-900">{teacher.name}</h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-cream-200 pt-3 text-sm">
+                    <div><dt className="text-xs text-ink-muted">Courses</dt><dd className="font-medium">{teacher.courses_count}</dd></div>
+                    <div><dt className="text-xs text-ink-muted">Exams</dt><dd className="font-medium">{teacher.exams_count}</dd></div>
+                    <div><dt className="text-xs text-ink-muted">Submissions</dt><dd className="font-medium">{teacher.submissions_count}</dd></div>
+                    <div><dt className="text-xs text-ink-muted">Pass rate</dt><dd className="font-bold text-green-700">{teacher.pass_rate}%</dd></div>
+                  </dl>
+                </Card>
+              ))
+            )}
+          </div>
+          <div className="hidden max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm md:block">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="bg-cream-100 text-xs font-semibold uppercase text-green-900">
                 <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-xs text-ink-muted">
-                    No faculty performance data found.
-                  </td>
+                  <th className="px-3 py-3.5 sm:px-5">Faculty Member</th>
+                  <th className="px-3 py-3.5 sm:px-5">Courses</th>
+                  <th className="px-3 py-3.5 sm:px-5">Exams</th>
+                  <th className="px-3 py-3.5 sm:px-5">Submissions</th>
+                  <th className="px-3 py-3.5 sm:px-5">Pass Rate</th>
                 </tr>
-              ) : (
-                teachers.map((t) => (
-                  <tr key={t.teacher_id} className="hover:bg-cream-50/50">
-                    <td className="px-3 py-3.5 font-semibold text-green-900 sm:px-5">{t.name}</td>
-                    <td className="px-3 py-3.5 text-ink-muted sm:px-5">{t.courses_count}</td>
-                    <td className="px-3 py-3.5 text-ink-muted sm:px-5">{t.exams_count}</td>
-                    <td className="px-3 py-3.5 text-ink-muted sm:px-5">{t.submissions_count}</td>
-                    <td className="px-3 py-3.5 font-bold text-green-700 sm:px-5">{t.pass_rate}%</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm">
-          <table className="w-full min-w-[600px] text-left text-sm">
-            <thead className="bg-cream-100 text-xs font-semibold uppercase text-green-900">
-              <tr>
-                <th className="px-3 py-3.5 sm:px-5">Student</th>
-                <th className="px-3 py-3.5 sm:px-5">Email</th>
-                <th className="px-3 py-3.5 sm:px-5">Tasks Done</th>
-                <th className="px-3 py-3.5 sm:px-5">Exams Taken</th>
-                <th className="px-3 py-3.5 text-right sm:px-5">Task Points</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-cream-200">
-              {students.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-xs text-ink-muted">
-                    No student performance data found.
-                  </td>
-                </tr>
-              ) : (
-                students.map((s) => (
-                  <tr key={s.student_id} className="hover:bg-cream-50/50">
-                    <td className="px-3 py-3.5 font-semibold text-green-900 sm:px-5">{s.name}</td>
-                    <td className="px-3 py-3.5 text-xs text-ink-muted sm:px-5">{s.email}</td>
-                    <td className="px-3 py-3.5 text-ink-muted sm:px-5">{s.tasks_completed}</td>
-                    <td className="px-3 py-3.5 text-ink-muted sm:px-5">{s.exams_taken}</td>
-                    <td className="px-3 py-3.5 text-right font-heading font-bold text-green-900 sm:px-5">
-                      {s.total_points} pts
+              </thead>
+              <tbody className="divide-y divide-cream-200">
+                {teachers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-ink-muted">
+                      No faculty performance data found.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  teachers.map((teacher) => (
+                    <tr key={teacher.teacher_id} className="hover:bg-cream-50/50">
+                      <td className="px-3 py-3.5 font-semibold text-green-900 sm:px-5">{teacher.name}</td>
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{teacher.courses_count}</td>
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{teacher.exams_count}</td>
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{teacher.submissions_count}</td>
+                      <td className="px-3 py-3.5 font-bold text-green-700 sm:px-5">{teacher.pass_rate}%</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="space-y-3 md:hidden">
+            {students.length === 0 ? (
+              <Card className="p-5 text-center text-sm text-ink-muted">
+                No student performance data found.
+              </Card>
+            ) : (
+              students.map((student) => (
+                <Card key={student.student_id} className="min-w-0 p-4">
+                  <h3 className="break-words font-semibold text-green-900">{student.name}</h3>
+                  <p className="mt-1 break-all text-xs text-ink-muted">{student.email}</p>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-cream-200 pt-3 text-sm">
+                    <div><dt className="text-xs text-ink-muted">Tasks done</dt><dd className="font-medium">{student.tasks_completed}</dd></div>
+                    <div><dt className="text-xs text-ink-muted">Exams taken</dt><dd className="font-medium">{student.exams_taken}</dd></div>
+                    <div className="col-span-2"><dt className="text-xs text-ink-muted">Task points</dt><dd className="font-heading font-bold text-green-900">{student.total_points} pts</dd></div>
+                  </dl>
+                </Card>
+              ))
+            )}
+          </div>
+          <div className="hidden max-w-full overflow-x-auto rounded-xl border border-cream-300 bg-white shadow-sm md:block">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <thead className="bg-cream-100 text-xs font-semibold uppercase text-green-900">
+                <tr>
+                  <th className="px-3 py-3.5 sm:px-5">Student</th>
+                  <th className="px-3 py-3.5 sm:px-5">Email</th>
+                  <th className="px-3 py-3.5 sm:px-5">Tasks Done</th>
+                  <th className="px-3 py-3.5 sm:px-5">Exams Taken</th>
+                  <th className="px-3 py-3.5 text-right sm:px-5">Task Points</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-cream-200">
+                {students.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-ink-muted">
+                      No student performance data found.
+                    </td>
+                  </tr>
+                ) : (
+                  students.map((student) => (
+                    <tr key={student.student_id} className="hover:bg-cream-50/50">
+                      <td className="px-3 py-3.5 font-semibold text-green-900 sm:px-5">{student.name}</td>
+                      <td className="px-3 py-3.5 text-xs text-ink-muted sm:px-5">{student.email}</td>
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{student.tasks_completed}</td>
+                      <td className="px-3 py-3.5 text-ink-muted sm:px-5">{student.exams_taken}</td>
+                      <td className="px-3 py-3.5 text-right font-heading font-bold text-green-900 sm:px-5">
+                        {student.total_points} pts
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );
